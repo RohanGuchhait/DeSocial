@@ -1,0 +1,29 @@
+/* Channel tab */
+[tab-title="Shorts"] {
+    display: none !important;
+}
+
+/* Channel Home */
+ytm-reel-shelf-renderer {
+    display: none !important;
+}
+
+/* Video type */
+.big-shorts-singleton {
+    display: none !important;
+}
+
+/* Main */
+grid-shelf-view-model.item.ytGridShelfViewModelHost {
+    display: none !important;
+}
+
+/* Bottom Bar */
+ytm-pivot-bar-item-renderer:has(.pivot-shorts) {
+    display: none !important;
+}
+
+/* Home */
+.ytGridShelfViewModelHost {
+    display: none !important;
+}

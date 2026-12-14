@@ -1,0 +1,4 @@
+/* Search Recommendations */
+.yt-searchbox-suggestions-container.ytSearchboxComponentSuggestionsContainerDark.ytSearchboxComponentSuggestionsContainer {
+    display: none !important;
+}

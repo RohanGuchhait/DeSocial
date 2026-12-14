@@ -1,0 +1,9 @@
+/* Comment Suggestion */
+#mosaic-pdp-feed {
+    display: none !important;
+}
+
+/* Suggested Communities */
+.my-2xs.py-2xs.px-md.flex-col.flex {
+    display: none !important;
+}

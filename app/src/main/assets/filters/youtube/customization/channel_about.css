@@ -1,0 +1,9 @@
+/* About */
+.ytPageHeaderViewModelBannerContainer {
+    display: none !important;
+}
+
+/* Link */
+.ytAttributionViewModelHost.ytPageHeaderViewModelAttribution {
+    display: none !important;
+}

@@ -1,0 +1,9 @@
+/* up-down and comment vote counter */
+faceplate-number {
+    display: none !important;
+}
+
+/* repost counter */
+.rpl-cab--content {
+    display: none !important;
+}

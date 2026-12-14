@@ -1,0 +1,19 @@
+/* Voice 1 */
+.ytSpecButtonShapeNextMainstagePadding.ytSpecButtonShapeNextMainstageIconSize.ytSpecButtonShapeNextOverrideSmallSizeIcon.ytSpecButtonShapeNextIconButton.ytSpecButtonShapeNextSizeS.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextText.ytSpecButtonShapeNextHost {
+    display: none !important;
+}
+
+/* Voice */
+.ytSearchboxComponentVoiceSearchWrapper {
+    display: none !important;
+}
+
+/* 3 dot menu 1 */
+.ytSpecButtonShapeNextMainstagePadding.ytSpecButtonShapeNextMainstageIconSize.ytSpecButtonShapeNextIconButton.ytSpecButtonShapeNextSizeL.ytSpecButtonShapeNextOverlay.ytSpecButtonShapeNextText.ytSpecButtonShapeNextHost {
+    display: none !important;
+}
+
+/* 3 dot menu 2 */
+.non-search-mode.mobile-topbar-header-content>.ytSpecButtonShapeNextMainstagePadding.ytSpecButtonShapeNextMainstageIconSize.ytSpecButtonShapeNextIconButton.ytSpecButtonShapeNextSizeL.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextText.ytSpecButtonShapeNextHost {
+    display: none !important;
+}

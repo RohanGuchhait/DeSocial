@@ -1,0 +1,9 @@
+/* open app bottom */
+configured-xpromo-banner {
+    display: none !important;
+}
+
+/* open app top at post scroll */
+.inline-flex.button.justify-center.items-center.button-brand.px-\[calc\(var\(--rem10\)-var\(--button-border-width\,0px\)\)\].button-small {
+    display: none !important;
+}

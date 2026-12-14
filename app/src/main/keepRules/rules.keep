@@ -1,0 +1,12 @@
+-keepclassmembers class com.opensource.desocial.ui.web.WebAppActivity$ContentBlockerBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# Room 2.2.5 (pulled in by play-services-ads -> work-runtime) omits <init>() in its consumer rules,
+# which R8 full mode strips and breaks WorkDatabase_Impl instantiation.
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}

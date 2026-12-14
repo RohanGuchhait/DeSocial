@@ -1,0 +1,4 @@
+/* Home */
+ytm-single-column-browse-results-renderer div[tab-identifier="FEwhat_to_watch"] {
+    display: none !important;
+}

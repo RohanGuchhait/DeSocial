@@ -1,0 +1,4 @@
+/* Video */
+.related-items-container>.single-column-watch-next-modern-panels.scwnr-content>lazy-list {
+    display: none !important;
+}

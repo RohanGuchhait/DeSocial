@@ -1,0 +1,9 @@
+/* Channel */
+[tab-title="Posts"] {
+    display: none !important;
+}
+
+/* Home */
+.ytmBackstagePostThreadRendererHost {
+    display: none !important;
+}

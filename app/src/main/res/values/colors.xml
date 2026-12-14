@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_screen">#0A0A0C</color>
+    <color name="bg_sheet">#1C1C21</color>
+    <color name="surface_card">#1C1C21</color>
+    <color name="surface_tonal">#2C2C33</color>
+    <color name="divider">#3E3E48</color>
+    <color name="accent">#F4F4F5</color>
+    <color name="accent_soft">#2C2C33</color>
+    <color name="on_accent">#0A0A0C</color>
+    <color name="text_primary">#FAFAFA</color>
+    <color name="text_secondary">#A1A1AA</color>
+    <color name="ring_track">#27272E</color>
+    <color name="timer_green">#34D399</color>
+    <color name="timer_yellow">#EAB308</color>
+    <color name="timer_red">#EF4444</color>
+    <color name="timer_paused">#3F3F46</color>
+    <color name="cooldown_accent">#F4F4F5</color>
+    <color name="cooldown_blur_scrim">#ED000000</color>
+    <color name="cooldown_solid_bg">#000000</color>
+    <color name="cooldown_btn_bg">#FFFFFF</color>
+    <color name="cooldown_btn_text">#000000</color>
+</resources>

@@ -1,0 +1,49 @@
+/* Home Video - Posts, Watch Again, Playables, Explore */
+.rich-section-content {
+    display: none !important;
+}
+
+/* Home Mixes */
+ytm-rich-item-renderer:has([href*="start_radio=1"]) {
+    display: none !important;
+}
+
+/* Home Explore */
+.rich-grid-sticky-header.rich-grid-renderer-header {
+    display: none !important;
+}
+
+/* Video Explore */
+.chip-bar-contents {
+    display: none !important;
+}
+
+/* Full Screen More Video */
+ytm-fullscreen-related-videos-entry-point-view-model {
+    display: none !important;
+}
+
+/* Channel Home */
+ytm-shelf-renderer.vertical-shelf-separators {
+    display: none !important;
+}
+
+
+
+
+/*Search Annoyances */
+
+/* Mixes */
+.adaptive-feed-item.item.YtmCompactRadioRendererHost {
+    display: none !important;
+}
+
+/* Watch Card */
+ytm-universal-watch-card-renderer {
+    display: none !important;
+}
+
+/* Episodes */
+.item.YtmCompactShowRendererHost {
+    display: none !important;
+}

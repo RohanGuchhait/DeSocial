@@ -1,0 +1,4 @@
+/* Previous Play and Next Play */
+.player-middle-controls-prev-next-button.icon-button {
+    display: none !important;
+}

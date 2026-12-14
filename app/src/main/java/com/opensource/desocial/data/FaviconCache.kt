@@ -1,0 +1,140 @@
+package com.opensource.desocial.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import com.opensource.desocial.R
+import com.opensource.desocial.model.Platform
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+object FaviconCache {
+
+    private val memoryCache = ConcurrentHashMap<String, Bitmap>()
+    private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    private val executor = Executors.newFixedThreadPool(3)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun getCached(context: Context, platform: Platform): Bitmap? {
+        memoryCache[platform.id]?.let { return it }
+        val file = iconFile(context, platform.id)
+        if (!file.exists()) return null
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+        memoryCache[platform.id] = bitmap
+        return bitmap
+    }
+
+    fun load(context: Context, platform: Platform, onReady: (Bitmap) -> Unit) {
+        val appContext = context.applicationContext
+        getCached(appContext, platform)?.let {
+            onReady(it)
+            return
+        }
+
+        // Show a neutral letter placeholder immediately while fetching.
+        onReady(buildFallbackIcon(appContext, platform))
+
+        if (!inFlight.add(platform.id)) return
+        executor.execute {
+            try {
+                val downloaded = fetchFavicon(platform.host)
+                if (downloaded != null) {
+                    saveToDisk(appContext, platform.id, downloaded)
+                    memoryCache[platform.id] = downloaded
+                    mainHandler.post { onReady(downloaded) }
+                }
+            } finally {
+                inFlight.remove(platform.id)
+            }
+        }
+    }
+
+    fun getOrFallback(context: Context, platform: Platform): Bitmap {
+        return getCached(context, platform) ?: buildFallbackIcon(context, platform)
+    }
+
+    private fun fetchFavicon(host: String): Bitmap? {
+        val candidates = if (host.equals("reddit.com", ignoreCase = true)) {
+            listOf(
+                "https://www.google.com/s2/favicons?domain=$host&sz=128",
+                "https://$host/apple-touch-icon.png",
+                "https://$host/favicon.ico",
+            )
+        } else {
+            listOf(
+                "https://$host/apple-touch-icon.png",
+                "https://www.google.com/s2/favicons?domain=$host&sz=128",
+                "https://$host/favicon.ico",
+            )
+        }
+        for (urlString in candidates) {
+            val bitmap = downloadBitmap(urlString)
+            if (bitmap != null) {
+                return bitmap
+            }
+        }
+        return null
+    }
+
+    private fun downloadBitmap(urlString: String): Bitmap? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+            }
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            connection.inputStream.use { BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun saveToDisk(context: Context, platformId: String, bitmap: Bitmap) {
+        val file = iconFile(context, platformId)
+        file.parentFile?.mkdirs()
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+    }
+
+    private fun iconFile(context: Context, platformId: String): File {
+        return File(File(context.filesDir, "favicons"), "$platformId.png")
+    }
+
+    private fun buildFallbackIcon(context: Context, platform: Platform): Bitmap {
+        val size = 128
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ContextCompat.getColor(context, R.color.accent_soft)
+        }
+        canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 32f, 32f, bgPaint)
+
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ContextCompat.getColor(context, R.color.accent)
+            textSize = 54f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        val letter = platform.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+        val y = size / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(letter, size / 2f, y, textPaint)
+        return bitmap
+    }
+}

@@ -1,0 +1,4 @@
+/* Open app at top no sign in */
+.mobile-topbar-header-sign-in-button {
+    display: none !important;
+}

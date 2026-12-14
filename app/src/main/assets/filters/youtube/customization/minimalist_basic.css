@@ -1,0 +1,29 @@
+/* Description Channel */
+.reel-player-header-channel-endpoint {
+    display: none !important;
+}
+
+/* Description Explore */
+yt-video-attributes-section-view-model {
+    display: none !important;
+}
+
+/* Subscribe from Search */
+.channel-subscribe-button {
+    display: none !important;
+}
+
+/* Tags from Description */
+.clickable-metadata {
+    display: none !important;
+}
+
+/* Video #Tags */
+.ytVideoSubtitleViewModelSubstring.ytBadgeViewModelHost {
+    display: none !important;
+}
+
+/* Video More text */
+.ytVideoSubtitleViewModelShowMore {
+    display: none !important;
+}

@@ -1,0 +1,9 @@
+/* Buttons Engagement */
+.r-1udh08x.r-xoduu5.css-g5y9jx {
+    display: none !important;
+}
+
+/* Notification Dot */
+div[data-testid="BottomBar"] a[href*="notifications"][role="link"] [aria-label*="unread"] {
+    display: none !important;
+}
