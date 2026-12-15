@@ -5,9 +5,8 @@ An open-source, distraction-free Android web container for social media platform
 ## Join Closed Testing
 
 1. **Join Google Group:** https://groups.google.com/g/desocial
-2. **Download on Android:** https://play.google.com/store/apps/details?id=com.opensource.desocial
-3. **Opt in via Web (if the Android link doesn't work):** https://play.google.com/apps/testing/com.opensource.desocial
-
+2. **Become a Tester:** https://play.google.com/apps/testing/com.opensource.desocial
+3. **Download on Android:** https://play.google.com/store/apps/details?id=com.opensource.desocial
 ---
 
 ## Features
