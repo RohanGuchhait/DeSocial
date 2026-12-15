@@ -13,6 +13,13 @@
     display: none !important;
 }
 
+/* Suggested feed items after "See older posts" and "You're all caught up" */
+main[role="main"] div:has(> article) div:has(a[href*="past_posts"])~*,
+main[role="main"]:has(a[href*="past_posts"]) div[data-visualcompletion="loading-state"],
+main[role="main"] div:has(img[src*="web/illo-confirm-refresh"])~article,
+main[role="main"] div:has(> div > div > img[src*="web/illo-confirm-refresh"])+div {
+    display: none !important;
+}
 
 
 
