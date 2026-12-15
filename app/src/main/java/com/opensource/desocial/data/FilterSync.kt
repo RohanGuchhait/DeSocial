@@ -35,7 +35,7 @@ object FilterSync {
     private const val CACHE_DIR_NAME = "filters_cache"
     private const val RAW_BASE_URL =
         "https://raw.githubusercontent.com/RohanGuchhait/DeSocial/main/app/src/main/assets/"
-    private const val AUTO_SYNC_COOLDOWN_MS = 2 * 60 * 1000L
+    private const val AUTO_SYNC_COOLDOWN_MS = 30 * 60 * 1000L
     private const val CONNECT_TIMEOUT_MS = 6000
     private const val READ_TIMEOUT_MS = 6000
 
@@ -48,7 +48,7 @@ object FilterSync {
     private var currentStatus = FilterSyncStatus.IDLE
 
     @Volatile
-    private var lastAutoTriggerMs = 0L
+    private var isSyncRunning = false
 
     @Volatile
     private var lastSyncWasManual = false
@@ -68,16 +68,14 @@ object FilterSync {
     }
 
     fun syncOnAppOpen(context: Context) {
-        val now = System.currentTimeMillis()
-        if (currentStatus == FilterSyncStatus.SYNCING) return
-        if (now - lastAutoTriggerMs < AUTO_SYNC_COOLDOWN_MS) return
-        lastAutoTriggerMs = now
+        if (isSyncRunning) return
+        val lastSynced = syncPrefs(context).getLong(KEY_LAST_SYNCED_MS, 0L)
+        if (System.currentTimeMillis() - lastSynced < AUTO_SYNC_COOLDOWN_MS) return
         startSync(context.applicationContext, manual = false)
     }
 
     fun syncNow(context: Context) {
-        if (currentStatus == FilterSyncStatus.SYNCING) return
-        lastAutoTriggerMs = System.currentTimeMillis()
+        if (isSyncRunning) return
         startSync(context.applicationContext, manual = true)
     }
 
@@ -117,9 +115,12 @@ object FilterSync {
     }
 
     private fun startSync(appContext: Context, manual: Boolean) {
-        currentStatus = FilterSyncStatus.SYNCING
+        isSyncRunning = true
         lastSyncWasManual = manual
-        notifyListeners(appContext)
+        if (manual) {
+            currentStatus = FilterSyncStatus.SYNCING
+            notifyListeners(appContext)
+        }
 
         executor.execute {
             val assets = ShieldFilters.allCssAssets()
@@ -133,12 +134,17 @@ object FilterSync {
                     succeeded++
                 }
                 if (outcome == FetchOutcome.CHANGED) {
+                    if (!anyChanged && !manual) {
+                        currentStatus = FilterSyncStatus.SYNCING
+                        notifyListeners(appContext)
+                    }
                     anyChanged = true
                 }
             }
 
+            isSyncRunning = false
             if (succeeded == 0) {
-                currentStatus = FilterSyncStatus.FAILED
+                currentStatus = if (manual) FilterSyncStatus.FAILED else FilterSyncStatus.IDLE
             } else {
                 prefs.edit { putLong(KEY_LAST_SYNCED_MS, System.currentTimeMillis()) }
                 currentStatus = if (anyChanged) {
