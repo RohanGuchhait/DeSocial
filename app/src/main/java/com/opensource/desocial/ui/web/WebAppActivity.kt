@@ -74,6 +74,7 @@ class WebAppActivity : AppCompatActivity() {
     private var isExternalBrowserVisible = false
     private var isMainPageLoading = false
     private var isExternalPageLoading = false
+    private var popupWebView: NestedScrollWebView? = null
     private var isCooldownVisible = false
     private var isStarted = false
     private var appliedDarkWeb = true
@@ -168,6 +169,10 @@ class WebAppActivity : AppCompatActivity() {
             onWatchAdClicked()
         }
 
+        binding.btnPopupClose.setOnClickListener {
+            closePopupWindow()
+        }
+
         if (savedInstanceState != null) {
             binding.webView.restoreState(savedInstanceState)
         } else {
@@ -199,6 +204,7 @@ class WebAppActivity : AppCompatActivity() {
             } else {
                 binding.webView.onResume()
             }
+            popupWebView?.onResume()
         }
 
         // Run the timer between onStart and onStop so visible floating / multi-window
@@ -215,6 +221,7 @@ class WebAppActivity : AppCompatActivity() {
         AppPrefs.clearWebAppSession(sessionToken)
         binding.webView.onPause()
         binding.externalWebView.onPause()
+        popupWebView?.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -239,6 +246,7 @@ class WebAppActivity : AppCompatActivity() {
         binding.webView.removeEnableSwipeRefreshCallback()
         binding.webView.stopNestedScroll()
         binding.webView.destroy()
+        closePopupWindow()
         binding.externalSwipeRefresh.removeCanChildScrollUpCallback()
         binding.externalWebView.removeEnableSwipeRefreshCallback()
         binding.externalWebView.stopNestedScroll()
@@ -317,9 +325,7 @@ class WebAppActivity : AppCompatActivity() {
                 isUserGesture: Boolean,
                 resultMsg: Message?,
             ): Boolean {
-                return routeNewWindow(resultMsg) { url ->
-                    handleNewTabUrl(url)
-                }
+                return openPopupWindow(isDialog, resultMsg)
             }
 
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -506,7 +512,16 @@ class WebAppActivity : AppCompatActivity() {
                     isExternalPageLoading = false
                     binding.externalPageProgress.visibility = View.GONE
                     binding.externalSwipeRefresh.isRefreshing = false
-                    if (isExternalBrowserVisible) {
+                    if (popupWebView != null) {
+                    val popup = popupWebView
+                    if (popup != null && popup.canGoBack()) {
+                        popup.goBack()
+                    } else {
+                        closePopupWindow()
+                    }
+                    return
+                }
+                if (isExternalBrowserVisible) {
                         webView.visibility = View.VISIBLE
                     }
                 }
@@ -524,6 +539,135 @@ class WebAppActivity : AppCompatActivity() {
         }
 
         webView.onPause()
+    }
+
+    // Keeps real window.open popups attached to WebViewTransport so window.opener.postMessage
+    // and window.close() work for OAuth flows like "Continue with Google".
+    private fun openPopupWindow(isDialog: Boolean, resultMsg: Message?): Boolean {
+        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+        closePopupWindow()
+
+        val popup = NestedScrollWebView(this)
+        configureWebViewSettings(popup)
+        popup.settings.userAgentString = popup.settings.userAgentString.replace("; wv)", ")")
+        applyWebThemeTo(popup)
+
+        var hasCommittedFirstLoad = false
+        var isPopupPageLoading = false
+        popup.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                binding.popupPageProgress.visibility =
+                    if (isPopupPageLoading && newProgress in 1..99) View.VISIBLE else View.GONE
+                binding.popupPageProgress.progress = newProgress
+                if (newProgress == 100) {
+                    isPopupPageLoading = false
+                    binding.popupSwipeRefresh.isRefreshing = false
+                }
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                closePopupWindow()
+            }
+        }
+        popup.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase()
+                if (scheme != "http" && scheme != "https") return true
+
+                val url = uri.toString()
+                if (!hasCommittedFirstLoad && !isDialog && isSamePlatform(url, platform) && !isAuthUrl(url)) {
+                    binding.webView.loadUrl(url)
+                    closePopupWindow()
+                    return true
+                }
+                return false
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (!url.isNullOrBlank() && url != "about:blank") {
+                    hasCommittedFirstLoad = true
+                    isPopupPageLoading = true
+                    binding.txtPopupUrl.text = url
+                }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (url == "about:blank") return
+                isPopupPageLoading = false
+                binding.popupPageProgress.visibility = View.GONE
+                binding.popupSwipeRefresh.isRefreshing = false
+                if (!url.isNullOrBlank()) {
+                    binding.txtPopupUrl.text = url
+                }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?,
+            ): Boolean {
+                closePopupWindow()
+                return true
+            }
+        }
+
+        popupWebView = popup
+        binding.txtPopupUrl.text = ""
+        binding.popupPageProgress.visibility = View.GONE
+        binding.popupSwipeRefresh.isRefreshing = false
+        binding.popupWebViewContainer.removeAllViews()
+        binding.popupWebViewContainer.addView(
+            popup,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        configureSwipeRefresh(binding.popupSwipeRefresh, popup)
+        binding.popupBrowserOverlay.visibility = View.VISIBLE
+        syncStatusBarBackground()
+
+        transport.webView = popup
+        resultMsg.sendToTarget()
+        return true
+    }
+
+    private fun closePopupWindow() {
+        val popup = popupWebView ?: return
+        popupWebView = null
+        binding.popupBrowserOverlay.visibility = View.GONE
+        binding.popupPageProgress.visibility = View.GONE
+        binding.popupSwipeRefresh.isRefreshing = false
+        binding.popupSwipeRefresh.removeCanChildScrollUpCallback()
+        binding.popupSwipeRefresh.setOnRefreshListener(null)
+        binding.txtPopupUrl.text = ""
+        popup.removeEnableSwipeRefreshCallback()
+        popup.stopNestedScroll()
+        binding.popupWebViewContainer.removeAllViews()
+        popup.stopLoading()
+        popup.destroy()
+        CookieManager.getInstance().flush()
+        syncStatusBarBackground()
+    }
+
+    private fun syncStatusBarBackground() {
+        val colorRes = if (popupWebView != null || isExternalBrowserVisible) {
+            R.color.surface_card
+        } else {
+            R.color.bg_screen
+        }
+        binding.root.setBackgroundColor(ContextCompat.getColor(this, colorRes))
+    }
+
+    private fun isAuthUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.contains("oauth") ||
+            lower.contains("login") ||
+            lower.contains("signin") ||
+            lower.contains("sign-in") ||
+            lower.contains("auth")
     }
 
     // Intercepts target="_blank" / window.open URLs via a temporary transport WebView.
@@ -581,6 +725,7 @@ class WebAppActivity : AppCompatActivity() {
         // Hide until the new page commits its first frame so the previous page never flashes.
         binding.externalWebView.visibility = View.INVISIBLE
         binding.externalBrowserOverlay.visibility = View.VISIBLE
+        syncStatusBarBackground()
 
         pauseWebMediaAndSuspend(binding.webView) { isExternalBrowserVisible || isCooldownVisible }
         binding.externalWebView.onResume()
@@ -601,6 +746,7 @@ class WebAppActivity : AppCompatActivity() {
         binding.externalSwipeRefresh.isRefreshing = false
         binding.externalPageProgress.visibility = View.GONE
         binding.externalBrowserOverlay.visibility = View.GONE
+        syncStatusBarBackground()
         // Keep resumed long enough for about:blank to unload the previous page; onPageFinished pauses it.
         binding.externalWebView.stopLoading()
         binding.externalWebView.loadUrl("about:blank")
@@ -1132,6 +1278,15 @@ class WebAppActivity : AppCompatActivity() {
                 }
                 if (isCooldownVisible) {
                     finish()
+                    return
+                }
+                if (popupWebView != null) {
+                    val popup = popupWebView
+                    if (popup != null && popup.canGoBack()) {
+                        popup.goBack()
+                    } else {
+                        closePopupWindow()
+                    }
                     return
                 }
                 if (isExternalBrowserVisible) {
