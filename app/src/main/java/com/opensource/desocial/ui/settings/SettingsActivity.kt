@@ -1,5 +1,7 @@
 package com.opensource.desocial.ui.settings
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
@@ -9,6 +11,7 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -18,6 +21,9 @@ import androidx.core.view.WindowInsetsCompat
 import com.opensource.desocial.AppLinks
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
+import com.opensource.desocial.data.FilterSync
+import com.opensource.desocial.data.FilterSyncState
+import com.opensource.desocial.data.FilterSyncStatus
 import com.opensource.desocial.data.PauseMode
 import com.opensource.desocial.data.WebsiteThemeMode
 import com.opensource.desocial.databinding.ActivitySettingsBinding
@@ -33,7 +39,11 @@ class SettingsActivity : AppCompatActivity() {
     private var updatingSwitch = false
     private var aboutTapCount = 0
     private var activeToast: Toast? = null
+    private var syncSpinAnimator: ObjectAnimator? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val filterSyncListener: (FilterSyncState) -> Unit = { state ->
+        renderSyncFiltersRow(state)
+    }
     private val statusRefresh = object : Runnable {
         override fun run() {
             renderSmartTimerSection()
@@ -110,6 +120,10 @@ class SettingsActivity : AppCompatActivity() {
             prefs.hideOpenInAppPrompts = isChecked
         }
 
+        binding.rowSyncFilters.setOnClickListener {
+            FilterSync.syncNow(this)
+        }
+
         binding.rowWebsiteData.setOnClickListener {
             startActivity(Intent(this, WebsiteDataActivity::class.java))
         }
@@ -182,6 +196,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         prefs.registerListener(prefsListener)
+        FilterSync.addListener(this, filterSyncListener)
         renderSmartTimerSection()
         scheduleStatusRefreshIfNeeded()
     }
@@ -189,7 +204,61 @@ class SettingsActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         prefs.unregisterListener(prefsListener)
+        FilterSync.removeListener(filterSyncListener)
+        stopSyncSpin()
         handler.removeCallbacks(statusRefresh)
+    }
+
+    private fun renderSyncFiltersRow(state: FilterSyncState) {
+        val timeText = if (state.lastSyncedAtMs > 0L) {
+            FilterSync.formatRelativeTime(this, state.lastSyncedAtMs)
+        } else {
+            null
+        }
+
+        binding.txtSyncFiltersSubtitle.text = when (state.status) {
+            FilterSyncStatus.SYNCING -> getString(R.string.sync_status_updating)
+            FilterSyncStatus.UPDATED -> getString(
+                R.string.sync_status_updated,
+                timeText ?: getString(R.string.sync_time_just_now),
+            )
+            FilterSyncStatus.ALREADY_UPDATED -> getString(
+                R.string.sync_status_up_to_date,
+                timeText ?: getString(R.string.sync_time_just_now),
+            )
+            FilterSyncStatus.FAILED -> if (timeText != null) {
+                getString(R.string.sync_status_failed_with_time, timeText)
+            } else {
+                getString(R.string.sync_status_failed)
+            }
+            FilterSyncStatus.IDLE -> if (timeText != null) {
+                getString(R.string.sync_status_last_updated, timeText)
+            } else {
+                getString(R.string.sync_status_never)
+            }
+        }
+
+        if (state.status == FilterSyncStatus.SYNCING) {
+            startSyncSpin()
+        } else {
+            stopSyncSpin()
+        }
+    }
+
+    private fun startSyncSpin() {
+        if (syncSpinAnimator?.isRunning == true) return
+        syncSpinAnimator = ObjectAnimator.ofFloat(binding.imgSyncFilters, View.ROTATION, 0f, 360f).apply {
+            duration = 900L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            start()
+        }
+    }
+
+    private fun stopSyncSpin() {
+        syncSpinAnimator?.cancel()
+        syncSpinAnimator = null
+        binding.imgSyncFilters.rotation = 0f
     }
 
     private fun scheduleStatusRefreshIfNeeded() {

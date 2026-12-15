@@ -18,17 +18,17 @@ object ShieldFilterLoader {
             for (filter in section.filters) {
                 if (!prefs.isFilterEnabled(filter.id)) continue
                 filter.cssAsset?.let { path ->
-                    readAsset(context, path).takeIf { it.isNotBlank() }?.let(chunks::add)
+                    FilterSync.readCss(context, path).takeIf { it.isNotBlank() }?.let(chunks::add)
                 }
                 if (filter.hasTierToggle && prefs.isFilterAdvance(filter.id)) {
                     filter.advanceCssAsset?.let { path ->
-                        readAsset(context, path).takeIf { it.isNotBlank() }?.let(chunks::add)
+                        FilterSync.readCss(context, path).takeIf { it.isNotBlank() }?.let(chunks::add)
                     }
                 }
             }
         }
         if (prefs.hideOpenInAppPrompts) {
-            readAsset(context, "filters/open_app_prompts/$platformId.css")
+            FilterSync.readCss(context, "filters/open_app_prompts/$platformId.css")
                 .takeIf { it.isNotBlank() }
                 ?.let(chunks::add)
         }

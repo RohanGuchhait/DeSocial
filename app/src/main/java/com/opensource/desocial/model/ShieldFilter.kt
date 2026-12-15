@@ -97,9 +97,9 @@ object ShieldFilters {
                 titleRes = R.string.shield_section_distractions,
                 filters = listOf(
                     ShieldFilter(
-                        id = "rd_remove_engagement",
-                        titleRes = R.string.filter_remove_engagement,
-                        cssAsset = "filters/reddit/remove_engagement.css",
+                        id = "rd_remove_for_you",
+                        titleRes = R.string.filter_remove_for_you,
+                        cssAsset = "filters/reddit/remove_for_you.css",
                     ),
                     ShieldFilter(
                         id = "rd_remove_suggestions",
@@ -140,19 +140,9 @@ object ShieldFilters {
                         cssAsset = "filters/twitter/remove_for_you.css",
                     ),
                     ShieldFilter(
-                        id = "tw_remove_suggestions",
-                        titleRes = R.string.filter_remove_suggestions,
-                        cssAsset = "filters/twitter/remove_suggestions.css",
-                    ),
-                    ShieldFilter(
-                        id = "tw_remove_messages",
-                        titleRes = R.string.filter_remove_messages,
-                        cssAsset = "filters/twitter/remove_messages.css",
-                    ),
-                    ShieldFilter(
-                        id = "tw_remove_notifications",
-                        titleRes = R.string.filter_remove_notifications,
-                        cssAsset = "filters/twitter/remove_notifications.css",
+                        id = "tw_remove_threads",
+                        titleRes = R.string.filter_remove_threads,
+                        cssAsset = "filters/twitter/remove_threads.css",
                     ),
                 ),
             ),
@@ -248,4 +238,18 @@ object ShieldFilters {
 
     fun sectionsFor(platformId: String): List<ShieldFilterSection> =
         byPlatform[platformId].orEmpty()
+
+    fun allCssAssets(): List<String> {
+        val paths = LinkedHashSet<String>()
+        for ((platformId, sections) in byPlatform) {
+            for (section in sections) {
+                for (filter in section.filters) {
+                    filter.cssAsset?.let(paths::add)
+                    filter.advanceCssAsset?.let(paths::add)
+                }
+            }
+            paths.add("filters/open_app_prompts/$platformId.css")
+        }
+        return paths.toList()
+    }
 }

@@ -1,3 +1,0 @@
-div[data-testid="BottomBar"] a[href*="notifications"][role="link"] {
-    display: none !important;
-}

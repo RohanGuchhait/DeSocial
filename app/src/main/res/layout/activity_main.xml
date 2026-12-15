@@ -46,51 +46,46 @@
             android:textSize="22sp" />
 
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/miniTimerCard"
+            android:id="@+id/btnSyncFilters"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
             android:layout_marginEnd="8dp"
-            android:alpha="0"
             android:clickable="true"
+            android:contentDescription="@string/sync_filters_title"
             android:focusable="true"
-            android:visibility="invisible"
             app:cardBackgroundColor="@color/surface_card"
             app:cardCornerRadius="20dp"
             app:cardElevation="0dp"
             app:strokeWidth="0dp">
 
             <LinearLayout
+                android:id="@+id/syncPillContent"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                android:gravity="center_vertical"
+                android:gravity="center"
+                android:minWidth="40dp"
                 android:orientation="horizontal"
-                android:paddingStart="10dp"
-                android:paddingEnd="12dp">
+                android:paddingHorizontal="10dp">
 
-                <com.google.android.material.progressindicator.CircularProgressIndicator
-                    android:id="@+id/miniTimerProgress"
+                <ImageView
+                    android:id="@+id/imgSyncIcon"
                     android:layout_width="20dp"
                     android:layout_height="20dp"
-                    android:max="10000"
-                    android:progress="10000"
-                    app:indicatorColor="@color/timer_green"
-                    app:indicatorInset="0dp"
-                    app:indicatorSize="20dp"
-                    app:indicatorTrackGapSize="0dp"
-                    app:trackColor="@color/ring_track"
-                    app:trackCornerRadius="4dp"
-                    app:trackThickness="3dp" />
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_refresh"
+                    app:tint="@color/text_primary" />
 
                 <TextView
-                    android:id="@+id/txtMiniTimerValue"
+                    android:id="@+id/txtSyncPillLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="6dp"
                     android:fontFamily="sans-serif-medium"
                     android:includeFontPadding="false"
-                    android:text="60m 00s"
+                    android:text="@string/sync_pill_syncing"
                     android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
+                    android:textSize="13sp"
+                    android:visibility="gone" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

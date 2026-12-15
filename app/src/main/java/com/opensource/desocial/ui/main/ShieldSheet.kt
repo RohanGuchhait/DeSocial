@@ -23,6 +23,7 @@ import com.google.android.material.card.MaterialCardView
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.FaviconCache
+import com.opensource.desocial.data.FilterSync
 import com.opensource.desocial.databinding.ItemShieldFilterBinding
 import com.opensource.desocial.databinding.SheetShieldBinding
 import com.opensource.desocial.model.ShieldFilter
@@ -172,6 +173,19 @@ class ShieldSheet : BottomSheetDialogFragment() {
         filter: ShieldFilter,
     ) {
         row.txtFilterTitle.setText(filter.titleRes)
+
+        if (!FilterSync.isFilterAvailable(requireContext(), filter)) {
+            row.txtFilterSubtitle.setText(R.string.filter_unavailable)
+            row.txtFilterSubtitle.visibility = View.VISIBLE
+            row.chipTier.visibility = View.GONE
+            row.switchFilter.isChecked = false
+            row.switchFilter.isEnabled = false
+            row.root.isClickable = false
+            row.root.isFocusable = false
+            row.root.alpha = 0.5f
+            return
+        }
+
         if (filter.subtitleRes != null) {
             row.txtFilterSubtitle.setText(filter.subtitleRes)
             row.txtFilterSubtitle.visibility = View.VISIBLE

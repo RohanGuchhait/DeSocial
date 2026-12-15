@@ -1,4 +1,0 @@
-/* Search Suggestion */
-div[data-testid="primaryColumn"] div[data-testid="cellInnerDiv"]:not(:has(article[data-testid="tweet"])) {
-    display: none !important;
-}
