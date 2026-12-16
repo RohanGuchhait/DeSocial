@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private var currentSlideOffset = 0f
     private var isStarted = false
     private var lastRenderedProgress = -1
+    private var lastIndicatorColor: Int? = null
     private var progressAnimator: ValueAnimator? = null
 
     private val handler = Handler(Looper.getMainLooper())
@@ -116,7 +117,6 @@ class MainActivity : AppCompatActivity() {
         isStarted = true
         TrustedClock.syncAsync(this)
         FilterSync.syncOnAppOpen(this)
-        prefs.registerListener(prefsListener)
         ContextCompat.registerReceiver(
             this,
             shortcutPinnedReceiver,
@@ -125,6 +125,7 @@ class MainActivity : AppCompatActivity() {
         )
         refreshPlatforms()
         renderTimer(animate = false)
+        prefs.registerListener(prefsListener)
         scheduleTimerRefreshIfNeeded()
     }
 
@@ -149,6 +150,9 @@ class MainActivity : AppCompatActivity() {
         binding.timerProgress.removeCallbacks(cooldownFrameUpdater)
         progressAnimator?.cancel()
         progressAnimator = null
+        if (lastRenderedProgress >= 0) {
+            binding.timerProgress.progress = lastRenderedProgress
+        }
     }
 
     private fun scheduleTimerRefreshIfNeeded() {
@@ -325,12 +329,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.timerProgress.setIndicatorColor(color)
+        if (lastIndicatorColor != color) {
+            binding.timerProgress.setIndicatorColor(color)
+            lastIndicatorColor = color
+        }
 
-        val shouldSweep = animate && !prefs.isInCooldown() && lastRenderedProgress >= 0 && lastRenderedProgress != progress
+        val isAnimating = progressAnimator?.isRunning == true
+        val needsProgressUpdate = lastRenderedProgress != progress ||
+            (!isAnimating && binding.timerProgress.progress != progress)
+        val shouldSweep = animate && !prefs.isInCooldown() && lastRenderedProgress >= 0 && needsProgressUpdate
         if (shouldSweep) {
             animateRingProgress(progress)
-        } else if (!animate || prefs.isInCooldown() || lastRenderedProgress != progress) {
+        } else if (!animate || prefs.isInCooldown() || needsProgressUpdate) {
             progressAnimator?.cancel()
             progressAnimator = null
             binding.timerProgress.progress = progress
