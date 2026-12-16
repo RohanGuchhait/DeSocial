@@ -23,11 +23,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-(function declutterInject() {
+(function desocialInject() {
   'use strict';
 
-  if (window.__declutterInjected) return;
-  window.__declutterInjected = true;
+  if (window.__desocialInjected) return;
+  window.__desocialInjected = true;
 
   const has = Object.prototype.hasOwnProperty;
   const isMobileInterface = document.location.hostname.startsWith('m.');
@@ -36,10 +36,10 @@
     return isMobileInterface || Boolean(document.location.hostname.startsWith('m.')) || Boolean(document.querySelector('ytm-app, ytm-mobile-topbar-renderer'));
   }
 
-  let isContentBlockerEnabled = document.documentElement.getAttribute('data-declutter-blocker-enabled') !== 'false';
+  let isContentBlockerEnabled = document.documentElement.getAttribute('data-desocial-blocker-enabled') !== 'false';
 
   window.addEventListener('message', (event) => {
-    if (event.source !== window || !event.data || event.data.from !== 'DECLUTTER_CONTENT') return;
+    if (event.source !== window || !event.data || event.data.from !== 'DESOCIAL_CONTENT') return;
     if (event.data.type === 'setBlockerState') {
       isContentBlockerEnabled = event.data.enabled !== false;
     }
@@ -217,7 +217,7 @@
   }
 
   function postMessageToBridge(type, data) {
-    window.postMessage({ from: 'DECLUTTER_PAGE', type, data }, '*');
+    window.postMessage({ from: 'DESOCIAL_PAGE', type, data }, '*');
   }
 
   // Video-to-Channel mapping cache (keeps UC... channel ID, @handle, and name for every video)
@@ -372,9 +372,7 @@
     return { channelId, channelHandle, channelName };
   }
 
-  // ==========================================================================
   // Modern Lockup View Model Extraction & Injection
-  // ==========================================================================
   function extractFromLockupViewModel(renderer) {
     const path = 'metadata.lockupMetadataViewModel.menuButton.buttonViewModel.onTap.innertubeCommand.showSheetCommand.panelLoadingStrategy.inlineContent.sheetViewModel';
     const sheetmodel = getObjectByPath(renderer, path);
@@ -487,8 +485,8 @@
           sources: [{ clientResource: { imageName: 'NOT_INTERESTED' } }]
         },
         rendererContext,
-        _declutterAction: title === 'Block Channel' ? 'block_channel' : 'block_video',
-        _declutterData: data
+        _desocialAction: title === 'Block Channel' ? 'block_channel' : 'block_video',
+        _desocialData: data
       }
     };
   }
@@ -502,7 +500,7 @@
     if (onChannelOrSub) {
       for (let i = items.length - 1; i >= 0; i--) {
         const t = items[i]?.listItemViewModel?.title?.content;
-        const act = items[i]?.listItemViewModel?._declutterAction;
+        const act = items[i]?.listItemViewModel?._desocialAction;
         if (t === 'Block Channel' || act === 'block_channel') {
           items.splice(i, 1);
         }
@@ -512,7 +510,7 @@
     const cleanChannelContext = createCleanContext(items, true, currentObj);
     const cleanVideoContext = createCleanContext(items, false, currentObj);
 
-    const meta = currentObj?._declutterBlockData || {};
+    const meta = currentObj?._desocialBlockData || {};
     const channelData = {
       id: meta.channelId || meta.channelHandle || '',
       handle: meta.channelHandle || '',
@@ -526,7 +524,7 @@
     if (hasChannel && !onChannelOrSub) {
       const hasChBtn = items.some(it => {
         const t = it?.listItemViewModel?.title?.content;
-        return t === 'Block Channel' || it?.listItemViewModel?._declutterAction === 'block_channel';
+        return t === 'Block Channel' || it?.listItemViewModel?._desocialAction === 'block_channel';
       });
       if (!hasChBtn) {
         items.push(createLockupButtonItem('Block Channel', cleanChannelContext, channelData));
@@ -536,7 +534,7 @@
     if (hasVideo) {
       const hasVidBtn = items.some(it => {
         const t = it?.listItemViewModel?.title?.content;
-        return t === 'Block Video' || it?.listItemViewModel?._declutterAction === 'block_video';
+        return t === 'Block Video' || it?.listItemViewModel?._desocialAction === 'block_video';
       });
       if (!hasVidBtn) {
         items.push(createLockupButtonItem('Block Video', cleanVideoContext, videoData));
@@ -548,17 +546,15 @@
     }
   }
 
-  // ==========================================================================
   // Standard & Mobile Menu Injection
-  // ==========================================================================
   function createStandardBlockItem(text, isChannel, channelData, videoData, attr) {
     const action = isChannel ? 'block_channel' : 'block_video';
     const data = isChannel ? channelData : videoData;
     return {
       menuServiceItemRenderer: {
-        _declutterOriginalAttr: attr,
-        _declutterAction: action,
-        _declutterData: data,
+        _desocialOriginalAttr: attr,
+        _desocialAction: action,
+        _desocialData: data,
         text: { runs: [{ text }] },
         icon: { iconType: 'NOT_INTERESTED' },
         trackingParams: 'Cg==',
@@ -583,7 +579,7 @@
     if (onChannelOrSub) {
       for (let i = items.length - 1; i >= 0; i--) {
         const txt = items[i]?.menuServiceItemRenderer?.text?.runs?.[0]?.text;
-        const act = items[i]?.menuServiceItemRenderer?._declutterAction;
+        const act = items[i]?.menuServiceItemRenderer?._desocialAction;
         if (txt === 'Block Channel' || act === 'block_channel') {
           items.splice(i, 1);
         }
@@ -616,7 +612,7 @@
     if (hasChannel && !onChannelOrSub) {
       const hasChBtn = items.some(it => {
         const txt = it?.menuServiceItemRenderer?.text?.runs?.[0]?.text;
-        return txt === 'Block Channel' || it?.menuServiceItemRenderer?._declutterAction === 'block_channel';
+        return txt === 'Block Channel' || it?.menuServiceItemRenderer?._desocialAction === 'block_channel';
       });
       if (!hasChBtn) {
         items.push(createStandardBlockItem('Block Channel', true, channelData, videoData, attr));
@@ -626,7 +622,7 @@
     if (hasVideo) {
       const hasVidBtn = items.some(it => {
         const txt = it?.menuServiceItemRenderer?.text?.runs?.[0]?.text;
-        return txt === 'Block Video' || it?.menuServiceItemRenderer?._declutterAction === 'block_video';
+        return txt === 'Block Video' || it?.menuServiceItemRenderer?._desocialAction === 'block_video';
       });
       if (!hasVidBtn) {
         items.push(createStandardBlockItem('Block Video', false, channelData, videoData, attr));
@@ -634,7 +630,7 @@
     }
 
     if (parentData) {
-      parentData._declutterBlockData = {
+      parentData._desocialBlockData = {
         channelId: channelData.id,
         channelHandle: channelData.handle,
         channelName: channelData.name,
@@ -707,7 +703,7 @@
     }
 
     if (hasChannel || hasVideo) {
-      obj[attr]._declutterOriginalAttr = attr;
+      obj[attr]._desocialOriginalAttr = attr;
     }
   }
 
@@ -757,7 +753,6 @@
     return d;
   }
 
-  // ==========================================================================
   // Helper to stamp card channel data attributes into DOM
   function stampCardData(card) {
     if (!card) return;
@@ -774,17 +769,17 @@
     }
 
     // Check if DOM card was recycled for a new video
-    const prevVideoId = card.dataset.declutterVideoId;
+    const prevVideoId = card.dataset.desocialVideoId;
     if (videoId && prevVideoId && prevVideoId !== videoId) {
       // Clear stale channel data and block classes from previous video
-      card.removeAttribute('data-declutter-channel-id');
-      card.removeAttribute('data-declutter-channel-handle');
-      card.removeAttribute('data-declutter-channel-name');
-      card.removeAttribute('data-declutter-blocked-reason');
-      card.classList.remove('declutter-content-blocked');
+      card.removeAttribute('data-desocial-channel-id');
+      card.removeAttribute('data-desocial-channel-handle');
+      card.removeAttribute('data-desocial-channel-name');
+      card.removeAttribute('data-desocial-blocked-reason');
+      card.classList.remove('desocial-content-blocked');
     }
     if (videoId) {
-      card.dataset.declutterVideoId = videoId;
+      card.dataset.desocialVideoId = videoId;
     }
 
     if (videoId && videoChannelMap.has(videoId)) {
@@ -815,13 +810,13 @@
     }
 
     if (deep.channelId) {
-      card.setAttribute('data-declutter-channel-id', deep.channelId);
+      card.setAttribute('data-desocial-channel-id', deep.channelId);
     }
     if (deep.channelHandle) {
-      card.setAttribute('data-declutter-channel-handle', deep.channelHandle);
+      card.setAttribute('data-desocial-channel-handle', deep.channelHandle);
     }
     if (deep.channelName) {
-      card.setAttribute('data-declutter-channel-name', deep.channelName);
+      card.setAttribute('data-desocial-channel-name', deep.channelName);
     }
   }
 
@@ -841,7 +836,6 @@
   }
 
   // Click Trapping Handlers (Desktop & Mobile)
-  // ==========================================================================
   // Helper to tag block button elements in DOM
   function tagBlockButtonsInDom(root = document) {
     if (!root || !root.querySelectorAll) return;
@@ -862,18 +856,18 @@
       const itemData = getObjectByPath(el, '__instance.props.data') ||
                        el.data ||
                        el.__data ||
-                       el._declutterData ||
+                       el._desocialData ||
                        el.componentProps?.data;
       const isBlockChannel = Boolean(
-        itemData?._declutterAction === 'block_channel' ||
-        itemData?.listItemViewModel?._declutterAction === 'block_channel' ||
-        itemData?.menuServiceItemRenderer?._declutterAction === 'block_channel' ||
+        itemData?._desocialAction === 'block_channel' ||
+        itemData?.listItemViewModel?._desocialAction === 'block_channel' ||
+        itemData?.menuServiceItemRenderer?._desocialAction === 'block_channel' ||
         txt.includes('Block Channel')
       );
       const isBlockVideo = Boolean(
-        itemData?._declutterAction === 'block_video' ||
-        itemData?.listItemViewModel?._declutterAction === 'block_video' ||
-        itemData?.menuServiceItemRenderer?._declutterAction === 'block_video' ||
+        itemData?._desocialAction === 'block_video' ||
+        itemData?.listItemViewModel?._desocialAction === 'block_video' ||
+        itemData?.menuServiceItemRenderer?._desocialAction === 'block_video' ||
         txt.includes('Block Video')
       );
 
@@ -889,8 +883,8 @@
       }
 
       if (isBlockChannel || isBlockVideo) {
-        el.setAttribute('data-declutter-action', 'true');
-        el.classList.add('declutter-block-btn');
+        el.setAttribute('data-desocial-action', 'true');
+        el.classList.add('desocial-block-btn');
       }
     });
   }
@@ -951,14 +945,14 @@
             ? 'ytm-bottom-sheet-renderer, ytd-sheet-view-model, yt-sheet-view-model, ytm-menu-popup-renderer, tp-yt-paper-dialog, [role="dialog"]'
             : 'ytm-bottom-sheet-renderer, ytd-sheet-view-model, yt-sheet-view-model, ytm-menu-popup-renderer'
         );
-        const resolvedCid = card.getAttribute('data-declutter-channel-id') || card.dataset?.declutterChannelId || '';
-        const resolvedHandle = card.getAttribute('data-declutter-channel-handle') || card.dataset?.declutterChannelHandle || '';
-        const resolvedName = card.getAttribute('data-declutter-channel-name') || card.dataset?.declutterChannelName || '';
-        const resolvedVid = card.dataset?.declutterVideoId || '';
+        const resolvedCid = card.getAttribute('data-desocial-channel-id') || card.dataset?.desocialChannelId || '';
+        const resolvedHandle = card.getAttribute('data-desocial-channel-handle') || card.dataset?.desocialChannelHandle || '';
+        const resolvedName = card.getAttribute('data-desocial-channel-name') || card.dataset?.desocialChannelName || '';
+        const resolvedVid = card.dataset?.desocialVideoId || '';
         activeSheets.forEach(s => {
-          s._declutterCurrentCard = card;
+          s._desocialCurrentCard = card;
           if (resolvedCid || resolvedHandle || resolvedName || resolvedVid) {
-            s._declutterBlockData = {
+            s._desocialBlockData = {
               channelId: resolvedCid,
               channelHandle: resolvedHandle,
               channelName: resolvedName,
@@ -1087,8 +1081,8 @@
         h.style.setProperty('opacity', opacity, 'important');
         h.style.setProperty('top', top, 'important');
 
-        if (h.__declutterHeaderFreezeTimer) clearTimeout(h.__declutterHeaderFreezeTimer);
-        h.__declutterHeaderFreezeTimer = setTimeout(() => {
+        if (h.__desocialHeaderFreezeTimer) clearTimeout(h.__desocialHeaderFreezeTimer);
+        h.__desocialHeaderFreezeTimer = setTimeout(() => {
           h.style.removeProperty('transition');
           h.style.removeProperty('transform');
           h.style.removeProperty('visibility');
@@ -1199,20 +1193,20 @@
     const cardHeight = outerCard.offsetHeight || cardRect.height || 0;
     const isAboveViewport = cardRect.bottom <= 0;
 
-    outerCard.classList.add('declutter-content-blocked');
-    parentDom.classList.add('declutter-content-blocked');
+    outerCard.classList.add('desocial-content-blocked');
+    parentDom.classList.add('desocial-content-blocked');
     if (blockReason) {
-      outerCard.dataset.declutterBlockedReason = blockReason;
-      parentDom.dataset.declutterBlockedReason = blockReason;
+      outerCard.dataset.desocialBlockedReason = blockReason;
+      parentDom.dataset.desocialBlockedReason = blockReason;
     }
 
     // Check if enclosing section or shelf is now completely empty
     const section = outerCard.closest('ytm-item-section-renderer, ytm-shelf-renderer, ytd-shelf-renderer, ytd-reel-shelf-renderer, grid-shelf-view-model');
     if (section) {
       const allCards = section.querySelectorAll('ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-media-item, ytm-rich-item-renderer, ytd-rich-item-renderer, ytd-video-renderer');
-      if (allCards.length > 0 && Array.from(allCards).every(c => c.classList.contains('declutter-content-blocked') || c === outerCard || c === parentDom)) {
-        section.classList.add('declutter-content-blocked');
-        section.dataset.declutterBlockedShelf = 'true';
+      if (allCards.length > 0 && Array.from(allCards).every(c => c.classList.contains('desocial-content-blocked') || c === outerCard || c === parentDom)) {
+        section.classList.add('desocial-content-blocked');
+        section.dataset.desocialBlockedShelf = 'true';
       }
     }
 
@@ -1280,14 +1274,14 @@
     let stopPlayer = false;
 
     // 0. Priority: Direct item data attached when menu item was created
-    const directItemData = this._declutterData ||
-                           this.data?._declutterData ||
-                           this.data?.menuServiceItemRenderer?._declutterData ||
-                           this.data?.listItemViewModel?._declutterData ||
-                           this.componentProps?.data?._declutterData ||
-                           this.componentProps?.data?.listItemViewModel?._declutterData ||
-                           this._declutterBlockData ||
-                           this.data?._declutterBlockData;
+    const directItemData = this._desocialData ||
+                           this.data?._desocialData ||
+                           this.data?.menuServiceItemRenderer?._desocialData ||
+                           this.data?.listItemViewModel?._desocialData ||
+                           this.componentProps?.data?._desocialData ||
+                           this.componentProps?.data?.listItemViewModel?._desocialData ||
+                           this._desocialBlockData ||
+                           this.data?._desocialBlockData;
 
     if (directItemData) {
       if (menuAction === 'Block Channel') {
@@ -1381,7 +1375,7 @@
       stopPlayer = true;
     } else if (isDataFromRightHandSide) {
       // Modern lockup card in Recommendations / Home / Sheets
-      const meta = parentData?._declutterBlockData || parentData?.declutterData;
+      const meta = parentData?._desocialBlockData || parentData?.desocialData;
       if (meta) {
         if (!channelData.id) channelData.id = meta.channelId || '';
         if (!channelData.handle) channelData.handle = meta.channelHandle || '';
@@ -1392,7 +1386,7 @@
       removeParent = false;
       stopPlayer = false;
     } else if (parentData) {
-      const attrKey = parentData._declutterOriginalAttr || 'videoRenderer';
+      const attrKey = parentData._desocialOriginalAttr || 'videoRenderer';
       const searchIn = filterRules[attrKey] || baseRules;
       const deepData = findChannelDataFromObject(parentData);
 
@@ -1400,11 +1394,11 @@
       if (!chId && deepData.channelId) chId = deepData.channelId;
       else if (!chId && deepData.channelHandle) chId = deepData.channelHandle;
 
-      if (!channelData.id) channelData.id = chId || parentData._declutterBlockData?.channelId || '';
-      if (!channelData.handle) channelData.handle = deepData.channelHandle || parentData._declutterBlockData?.channelHandle || '';
-      if (!channelData.name) channelData.name = getFlattenByPath(parentData, searchIn.channelName) || parentData._declutterBlockData?.channelName || '';
-      if (!videoData.id) videoData.id = getFlattenByPath(parentData, searchIn.videoId) || parentData._declutterBlockData?.videoId || '';
-      if (!videoData.title) videoData.title = getFlattenByPath(parentData, searchIn.title) || parentData._declutterBlockData?.videoName || '';
+      if (!channelData.id) channelData.id = chId || parentData._desocialBlockData?.channelId || '';
+      if (!channelData.handle) channelData.handle = deepData.channelHandle || parentData._desocialBlockData?.channelHandle || '';
+      if (!channelData.name) channelData.name = getFlattenByPath(parentData, searchIn.channelName) || parentData._desocialBlockData?.channelName || '';
+      if (!videoData.id) videoData.id = getFlattenByPath(parentData, searchIn.videoId) || parentData._desocialBlockData?.videoId || '';
+      if (!videoData.title) videoData.title = getFlattenByPath(parentData, searchIn.title) || parentData._desocialBlockData?.videoName || '';
     }
 
     // 2. Extract from card DOM or cache if data lookup was partial
@@ -1427,12 +1421,12 @@
       }
 
       // Check stamped DOM attributes only if matching current video
-      const parentVid = parentDom.dataset?.declutterVideoId;
+      const parentVid = parentDom.dataset?.desocialVideoId;
       const isCardVidMatch = !parentVid || !videoData.id || parentVid === videoData.id;
       if (isCardVidMatch) {
-        const dtCid = parentDom.getAttribute('data-declutter-channel-id') || parentDom.dataset?.declutterChannelId;
-        const dtHandle = parentDom.getAttribute('data-declutter-channel-handle') || parentDom.dataset?.declutterChannelHandle;
-        const dtName = parentDom.getAttribute('data-declutter-channel-name') || parentDom.dataset?.declutterChannelName;
+        const dtCid = parentDom.getAttribute('data-desocial-channel-id') || parentDom.dataset?.desocialChannelId;
+        const dtHandle = parentDom.getAttribute('data-desocial-channel-handle') || parentDom.dataset?.desocialChannelHandle;
+        const dtName = parentDom.getAttribute('data-desocial-channel-name') || parentDom.dataset?.desocialChannelName;
         if (dtCid && !channelData.id) channelData.id = dtCid;
         if (dtHandle && !channelData.handle) channelData.handle = dtHandle;
         if (dtName && !channelData.name) channelData.name = dtName;
@@ -1551,32 +1545,32 @@
 
     // Ensure menuItem is resolved to container if user clicked on nested child element
     const menuItemContainer = itemEl.closest(
-      'ytd-menu-service-item-renderer, ytm-menu-service-item-renderer, yt-list-item-view-model, tp-yt-paper-item, ytm-menu-item, [data-declutter-action]'
+      'ytd-menu-service-item-renderer, ytm-menu-service-item-renderer, yt-list-item-view-model, tp-yt-paper-item, ytm-menu-item, [data-desocial-action]'
     ) || itemEl;
 
     // Check direct item data on container or itemEl
     let itemData = getObjectByPath(menuItemContainer, '__instance.props.data') ||
                    menuItemContainer.data ||
                    menuItemContainer.__data ||
-                   menuItemContainer._declutterData ||
+                   menuItemContainer._desocialData ||
                    menuItemContainer.componentProps?.data ||
                    getObjectByPath(itemEl, '__instance.props.data') ||
                    itemEl.data ||
                    itemEl.__data ||
-                   itemEl._declutterData ||
+                   itemEl._desocialData ||
                    itemEl.componentProps?.data;
 
-    let info = itemData?._declutterData ||
-               itemData?.menuServiceItemRenderer?._declutterData ||
-               itemData?.listItemViewModel?._declutterData ||
-               menuItemContainer._declutterData ||
-               itemEl._declutterData ||
-               itemData?.declutterData;
+    let info = itemData?._desocialData ||
+               itemData?.menuServiceItemRenderer?._desocialData ||
+               itemData?.listItemViewModel?._desocialData ||
+               menuItemContainer._desocialData ||
+               itemEl._desocialData ||
+               itemData?.desocialData;
 
     if (!info || (!info.id && !info.name && !info.handle && !info.title && !info.videoId)) {
       const sheet = itemEl.closest('ytm-bottom-sheet-renderer, ytd-sheet-view-model, yt-sheet-view-model, ytm-menu-popup-renderer, ytd-popup-container');
-      if (sheet?._declutterBlockData) {
-        const meta = sheet._declutterBlockData;
+      if (sheet?._desocialBlockData) {
+        const meta = sheet._desocialBlockData;
         info = (type === 'channel')
           ? { id: meta.channelId, handle: meta.channelHandle, name: meta.channelName, videoId: meta.videoId }
           : { id: meta.videoId, title: meta.videoName, videoId: meta.videoId };
@@ -1600,7 +1594,7 @@
       card = card.closest('ytm-rich-item-renderer, ytd-rich-item-renderer, ytd-compact-video-renderer, yt-lockup-view-model') || card;
     }
 
-    let cardVideoId = card?.dataset?.declutterVideoId || '';
+    let cardVideoId = card?.dataset?.desocialVideoId || '';
     if (card && !cardVideoId) {
       const vAnchor = card.querySelector('a[href*="watch?v="], a[href*="/shorts/"], a[href*="youtu.be/"]');
       if (vAnchor) {
@@ -1654,12 +1648,12 @@
       }
 
       // Check stamped DOM attributes only if matching current video
-      const cardVid = card.dataset?.declutterVideoId;
+      const cardVid = card.dataset?.desocialVideoId;
       const isCardVidMatch = !cardVid || !videoData.id || cardVid === videoData.id;
       if (isCardVidMatch) {
-        const dtCid = card.getAttribute('data-declutter-channel-id') || card.dataset?.declutterChannelId;
-        const dtHandle = card.getAttribute('data-declutter-channel-handle') || card.dataset?.declutterChannelHandle;
-        const dtName = card.getAttribute('data-declutter-channel-name') || card.dataset?.declutterChannelName;
+        const dtCid = card.getAttribute('data-desocial-channel-id') || card.dataset?.desocialChannelId;
+        const dtHandle = card.getAttribute('data-desocial-channel-handle') || card.dataset?.desocialChannelHandle;
+        const dtName = card.getAttribute('data-desocial-channel-name') || card.dataset?.desocialChannelName;
         if (dtCid && !channelData.id) channelData.id = dtCid;
         if (dtHandle && !channelData.handle) channelData.handle = dtHandle;
         if (dtName && !channelData.name) channelData.name = dtName;
@@ -1757,18 +1751,18 @@
             const itemData = getObjectByPath(this, '__instance.props.data') ||
                              this.data ||
                              this.__data ||
-                             this._declutterData ||
+                             this._desocialData ||
                              this.componentProps?.data;
             const isBlockChannel = Boolean(
-              itemData?._declutterAction === 'block_channel' ||
-              itemData?.listItemViewModel?._declutterAction === 'block_channel' ||
-              itemData?.menuServiceItemRenderer?._declutterAction === 'block_channel' ||
+              itemData?._desocialAction === 'block_channel' ||
+              itemData?.listItemViewModel?._desocialAction === 'block_channel' ||
+              itemData?.menuServiceItemRenderer?._desocialAction === 'block_channel' ||
               txt.includes('Block Channel')
             );
             const isBlockVideo = Boolean(
-              itemData?._declutterAction === 'block_video' ||
-              itemData?.listItemViewModel?._declutterAction === 'block_video' ||
-              itemData?.menuServiceItemRenderer?._declutterAction === 'block_video' ||
+              itemData?._desocialAction === 'block_video' ||
+              itemData?.listItemViewModel?._desocialAction === 'block_video' ||
+              itemData?.menuServiceItemRenderer?._desocialAction === 'block_video' ||
               txt.includes('Block Video')
             );
 
@@ -1784,8 +1778,8 @@
             }
 
             if (isBlockChannel || isBlockVideo) {
-              this.setAttribute('data-declutter-action', 'true');
-              this.classList.add('declutter-block-btn');
+              this.setAttribute('data-desocial-action', 'true');
+              this.classList.add('desocial-block-btn');
             }
           };
           tagEl();
@@ -1798,9 +1792,7 @@
     }
   });
 
-  // ==========================================================================
   // Hook Network & Data Streams (fetch, ytInitialData)
-  // ==========================================================================
   const fetchEndpoints = [
     '/youtubei/v1/search',
     '/youtubei/v1/guide',
@@ -1825,7 +1817,7 @@
           try {
             injectContextMenus(jsonResp);
           } catch (e) {
-            console.error('[Declutter] Error transforming response:', e);
+            console.error('[DeSocial] Error transforming response:', e);
           }
           resolve(new Response(JSON.stringify(jsonResp), {
             status: resp.status,
@@ -1856,12 +1848,12 @@
           try {
             injectContextMenus(_ytInitialData);
           } catch (e) {
-            console.error('[Declutter] Error injecting ytInitialData:', e);
+            console.error('[DeSocial] Error injecting ytInitialData:', e);
           }
         }
       }
     });
   }
 
-  console.log('[Declutter] Injected 3-dot context menu blocker hook.');
+  console.log('[DeSocial] Injected 3-dot context menu blocker hook.');
 }());

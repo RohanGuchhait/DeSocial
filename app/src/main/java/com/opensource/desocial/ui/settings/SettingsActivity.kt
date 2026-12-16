@@ -8,6 +8,8 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -121,6 +123,9 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         binding.rowSyncFilters.setOnClickListener {
+            FilterSync.syncNow(this)
+        }
+        binding.btnSyncFilters.setOnClickListener {
             FilterSync.syncNow(this)
         }
 
@@ -238,12 +243,27 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
-        if (state.status == FilterSyncStatus.SYNCING) {
+        val isSyncing = state.status == FilterSyncStatus.SYNCING
+        val targetVisibility = if (isSyncing) View.VISIBLE else View.GONE
+        if (binding.txtSyncPillLabel.visibility != targetVisibility) {
+            TransitionManager.beginDelayedTransition(
+                binding.rowSyncFilters,
+                AutoTransition().apply { duration = 180L },
+            )
+            binding.txtSyncPillLabel.visibility = targetVisibility
+            val padStart = dpToPx(10f)
+            val padEnd = dpToPx(if (isSyncing) 12f else 10f)
+            binding.syncPillContent.setPadding(padStart, 0, padEnd, 0)
+        }
+
+        if (isSyncing) {
             startSyncSpin()
         } else {
             stopSyncSpin()
         }
     }
+
+    private fun dpToPx(dp: Float): Int = (dp * resources.displayMetrics.density).toInt()
 
     private fun startSyncSpin() {
         if (syncSpinAnimator?.isRunning == true) return

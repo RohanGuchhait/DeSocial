@@ -20,8 +20,8 @@ object TrustedClock {
     private const val KEY_LAST_TRUSTED_MS = "last_trusted_ms"
 
     private const val MIN_SYNC_INTERVAL_MS = 60_000L
-    private const val CONNECT_TIMEOUT_MS = 5_000
-    private const val READ_TIMEOUT_MS = 5_000
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 15_000
 
     private val TIME_ENDPOINTS = listOf(
         "https://clients3.google.com/generate_204",

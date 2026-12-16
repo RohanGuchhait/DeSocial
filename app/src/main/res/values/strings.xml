@@ -7,7 +7,8 @@
     <string name="timer_paused">Paused</string>
     <string name="social_media">Social Media</string>
     <string name="manage_platforms">Manage platforms</string>
-    <string name="empty_add_prompt">Please add</string>
+    <string name="add_apps">Add apps</string>
+    <string name="empty_add_prompt">Add apps</string>
     <string name="empty_add_hint">Tap to choose the platforms you want here</string>
     <string name="search_platforms">Search platforms</string>
     <string name="supported_platforms">Supported Platforms</string>
@@ -26,6 +27,7 @@
     <string name="shield_tier_advance">Advance</string>
     <string name="shield_manage">Manage</string>
     <string name="filter_unavailable">Currently unavailable</string>
+    <string name="sync_section">Sync</string>
     <string name="sync_filters_title">Sync Filters</string>
     <string name="sync_pill_syncing">Syncing</string>
     <string name="sync_status_updating">Updating filters…</string>
@@ -132,6 +134,9 @@
     <string name="back">Back</string>
     <string name="close">Close</string>
     <string name="refresh">Refresh</string>
+    <string name="offline_title">No internet connection</string>
+    <string name="offline_subtitle">Check your connection and try again</string>
+    <string name="retry">Try again</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="no_file_picker">No file picker app available</string>

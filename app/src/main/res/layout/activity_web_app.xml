@@ -15,10 +15,80 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
-            <com.opensource.desocial.ui.web.NestedScrollWebView
-                android:id="@+id/webView"
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_height="match_parent">
+
+                <com.opensource.desocial.ui.web.NestedScrollWebView
+                    android:id="@+id/webView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <LinearLayout
+                    android:id="@+id/offlineOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@color/bg_screen"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="32dp"
+                    android:visibility="gone">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
+                        app:cardBackgroundColor="@color/surface_card"
+                        app:cardCornerRadius="32dp"
+                        app:cardElevation="0dp"
+                        app:strokeWidth="0dp">
+
+                        <ImageView
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_wifi_off"
+                            app:tint="@color/text_secondary" />
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="@string/offline_title"
+                        android:textColor="@color/text_primary"
+                        android:textSize="19sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:text="@string/offline_subtitle"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnRetryLoad"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="22dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="28dp"
+                        android:text="@string/retry"
+                        android:textColor="@color/on_accent"
+                        app:backgroundTint="@color/accent"
+                        app:cornerRadius="22dp"
+                        app:elevation="0dp"
+                        app:strokeWidth="0dp" />
+                </LinearLayout>
+            </FrameLayout>
         </com.opensource.desocial.ui.web.ScrollAwareRefreshLayout>
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
@@ -32,89 +102,6 @@
             app:trackColor="@android:color/transparent"
             app:trackStopIndicatorSize="0dp"
             app:trackThickness="3dp" />
-
-        <LinearLayout
-            android:id="@+id/externalBrowserOverlay"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@color/bg_screen"
-            android:clickable="true"
-            android:focusable="true"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:background="@color/surface_card"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="8dp">
-
-                <ImageButton
-                    android:id="@+id/btnExternalClose"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/close"
-                    android:src="@drawable/ic_close"
-                    app:tint="@color/text_primary" />
-
-                <TextView
-                    android:id="@+id/txtExternalUrl"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingHorizontal="8dp"
-                    android:textColor="@color/text_primary"
-                    android:textSize="14sp" />
-
-                <ImageButton
-                    android:id="@+id/btnExternalRefresh"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/refresh"
-                    android:src="@drawable/ic_refresh"
-                    app:tint="@color/text_primary" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/ring_track" />
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1">
-
-                <com.opensource.desocial.ui.web.ScrollAwareRefreshLayout
-                    android:id="@+id/externalSwipeRefresh"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent">
-
-                    <com.opensource.desocial.ui.web.NestedScrollWebView
-                        android:id="@+id/externalWebView"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent" />
-                </com.opensource.desocial.ui.web.ScrollAwareRefreshLayout>
-
-                <com.google.android.material.progressindicator.LinearProgressIndicator
-                    android:id="@+id/externalPageProgress"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="top"
-                    android:visibility="gone"
-                    app:indicatorColor="@color/accent"
-                    app:indicatorTrackGapSize="0dp"
-                    app:trackColor="@android:color/transparent"
-                    app:trackStopIndicatorSize="0dp"
-                    app:trackThickness="3dp" />
-            </FrameLayout>
-        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/popupBrowserOverlay"

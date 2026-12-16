@@ -11,6 +11,7 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.opensource.desocial.R
 import com.opensource.desocial.model.Platform
+import com.opensource.desocial.util.ShortcutHelper
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -21,7 +22,7 @@ import java.util.concurrent.Executors
 object FaviconCache {
 
     private val memoryCache = ConcurrentHashMap<String, Bitmap>()
-    private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    private val pendingCallbacks = HashMap<String, MutableList<(Bitmap) -> Unit>>()
     private val executor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -44,17 +45,43 @@ object FaviconCache {
         // Show a neutral letter placeholder immediately while fetching.
         onReady(buildFallbackIcon(appContext, platform))
 
-        if (!inFlight.add(platform.id)) return
+        val shouldFetch = synchronized(pendingCallbacks) {
+            memoryCache[platform.id]?.let { cached ->
+                mainHandler.post { onReady(cached) }
+                return
+            }
+            val list = pendingCallbacks[platform.id]
+            if (list != null) {
+                list.add(onReady)
+                false
+            } else {
+                pendingCallbacks[platform.id] = mutableListOf(onReady)
+                true
+            }
+        }
+        if (!shouldFetch) return
+
         executor.execute {
-            try {
-                val downloaded = fetchFavicon(platform.host)
-                if (downloaded != null) {
-                    saveToDisk(appContext, platform.id, downloaded)
-                    memoryCache[platform.id] = downloaded
-                    mainHandler.post { onReady(downloaded) }
+            val downloaded = try {
+                fetchFavicon(platform.host)?.also { bitmap ->
+                    saveToDisk(appContext, platform.id, bitmap)
                 }
-            } finally {
-                inFlight.remove(platform.id)
+            } catch (_: Exception) {
+                null
+            }
+
+            val callbacks = synchronized(pendingCallbacks) {
+                if (downloaded != null) {
+                    memoryCache[platform.id] = downloaded
+                }
+                pendingCallbacks.remove(platform.id).orEmpty()
+            }
+
+            if (downloaded != null) {
+                ShortcutHelper.updatePinnedShortcutIfPresent(appContext, platform, downloaded)
+                mainHandler.post {
+                    callbacks.forEach { it(downloaded) }
+                }
             }
         }
     }
@@ -90,8 +117,8 @@ object FaviconCache {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6000
-                readTimeout = 6000
+                connectTimeout = 15_000
+                readTimeout = 15_000
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
             }

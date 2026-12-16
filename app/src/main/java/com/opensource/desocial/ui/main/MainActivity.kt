@@ -1,6 +1,5 @@
 package com.opensource.desocial.ui.main
 
-import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -11,8 +10,6 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.transition.AutoTransition
-import android.transition.TransitionManager
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.widget.Toast
@@ -26,8 +23,6 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.FilterSync
-import com.opensource.desocial.data.FilterSyncState
-import com.opensource.desocial.data.FilterSyncStatus
 import com.opensource.desocial.data.TrustedClock
 import com.opensource.desocial.databinding.ActivityMainBinding
 import com.opensource.desocial.model.Platform
@@ -49,8 +44,6 @@ class MainActivity : AppCompatActivity() {
     private var isStarted = false
     private var lastRenderedProgress = -1
     private var progressAnimator: ValueAnimator? = null
-    private var syncSpinAnimator: ObjectAnimator? = null
-    private var lastSyncStatus = FilterSyncStatus.IDLE
 
     private val handler = Handler(Looper.getMainLooper())
     private val timerRefresh = object : Runnable {
@@ -83,9 +76,6 @@ class MainActivity : AppCompatActivity() {
             refreshPinnedShortcuts()
         }
     }
-    private val filterSyncListener: (FilterSyncState) -> Unit = { state ->
-        renderSyncPill(state)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,7 +100,6 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnManagePlatforms.setOnClickListener { openManageSheet() }
         binding.cardEmptyState.setOnClickListener { openManageSheet() }
-        binding.btnSyncFilters.setOnClickListener { FilterSync.syncNow(this) }
         val openTimerInfo = View.OnClickListener {
             if (currentSlideOffset < 0.5f) {
                 openSmartTimerSheet()
@@ -126,7 +115,6 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         isStarted = true
         TrustedClock.syncAsync(this)
-        FilterSync.addListener(this, filterSyncListener)
         FilterSync.syncOnAppOpen(this)
         prefs.registerListener(prefsListener)
         ContextCompat.registerReceiver(
@@ -155,8 +143,6 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         isStarted = false
-        FilterSync.removeListener(filterSyncListener)
-        stopSyncSpin()
         prefs.unregisterListener(prefsListener)
         unregisterReceiver(shortcutPinnedReceiver)
         handler.removeCallbacks(timerRefresh)
@@ -272,57 +258,6 @@ class MainActivity : AppCompatActivity() {
         labels.translationY = centerY - labels.height / 2f
         labels.alpha = expandedAlpha
         labels.visibility = expandedVisibility
-    }
-
-    private fun renderSyncPill(state: FilterSyncState) {
-        val isSyncing = state.status == FilterSyncStatus.SYNCING
-        val wasSyncing = lastSyncStatus == FilterSyncStatus.SYNCING
-        lastSyncStatus = state.status
-
-        val targetVisibility = if (isSyncing) View.VISIBLE else View.GONE
-        if (binding.txtSyncPillLabel.visibility != targetVisibility) {
-            TransitionManager.beginDelayedTransition(
-                binding.topBar,
-                AutoTransition().apply { duration = 180L },
-            )
-            binding.txtSyncPillLabel.visibility = targetVisibility
-            val padStart = dpToPx(10f).toInt()
-            val padEnd = dpToPx(if (isSyncing) 12f else 10f).toInt()
-            binding.syncPillContent.setPadding(padStart, 0, padEnd, 0)
-        }
-
-        if (isSyncing) {
-            startSyncSpin()
-        } else {
-            stopSyncSpin()
-            if (wasSyncing && state.isManual) {
-                val toastRes = when (state.status) {
-                    FilterSyncStatus.UPDATED -> R.string.sync_toast_updated
-                    FilterSyncStatus.ALREADY_UPDATED -> R.string.sync_toast_up_to_date
-                    FilterSyncStatus.FAILED -> R.string.sync_toast_failed
-                    else -> null
-                }
-                if (toastRes != null) {
-                    Toast.makeText(this, toastRes, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    private fun startSyncSpin() {
-        if (syncSpinAnimator?.isRunning == true) return
-        syncSpinAnimator = ObjectAnimator.ofFloat(binding.imgSyncIcon, View.ROTATION, 0f, 360f).apply {
-            duration = 900L
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            start()
-        }
-    }
-
-    private fun stopSyncSpin() {
-        syncSpinAnimator?.cancel()
-        syncSpinAnimator = null
-        binding.imgSyncIcon.rotation = 0f
     }
 
     private fun refreshPlatforms() {
@@ -461,7 +396,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPlatform(platform: Platform) {
-        startActivity(WebAppActivity.createIntent(this, platform.id, separateWindow = false))
+        startActivity(WebAppActivity.createIntent(this, platform.id))
     }
 
     private fun pinShortcut(platform: Platform) {

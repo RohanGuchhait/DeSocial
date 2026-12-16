@@ -64,7 +64,7 @@ class PlatformAdapter(
             val context = binding.root.context
             val isPinned = platform.id in pinnedIds
             binding.imgShortcutIcon.setImageResource(
-                if (isPinned) R.drawable.ic_check_circle else R.drawable.ic_download
+                if (isPinned) R.drawable.ic_check_circle else R.drawable.ic_add_to_home
             )
             binding.imgShortcutIcon.imageTintList = ColorStateList.valueOf(
                 ContextCompat.getColor(

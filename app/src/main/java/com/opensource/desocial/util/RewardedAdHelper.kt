@@ -44,19 +44,26 @@ class RewardedAdHelper(context: Context) {
 
         onLoadingChanged(true)
         pendingOnLoaded = { ad ->
-            onLoadingChanged(false)
             if (!activity.isFinishing && !activity.isDestroyed) {
+                onLoadingChanged(false)
                 presentAd(activity, ad, onRewardEarned, onFailed)
             }
         }
         pendingOnFailed = {
-            onLoadingChanged(false)
-            onFailed()
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                onLoadingChanged(false)
+                onFailed()
+            }
         }
 
         if (!isLoading) {
             startLoad()
         }
+    }
+
+    fun clear() {
+        pendingOnLoaded = null
+        pendingOnFailed = null
     }
 
     private fun startLoad() {

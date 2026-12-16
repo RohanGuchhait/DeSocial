@@ -11,6 +11,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RenderEffect
 import android.graphics.Shader
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -70,10 +73,11 @@ class WebAppActivity : AppCompatActivity() {
 
     private val sessionToken by lazy { System.identityHashCode(this) }
     private var currentUrl: String = ""
-    private var externalUrl: String = ""
-    private var isExternalBrowserVisible = false
     private var isMainPageLoading = false
-    private var isExternalPageLoading = false
+    private var mainFrameHadError = false
+    private var isOfflineVisible = false
+    private var failedUrl: String? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var popupWebView: NestedScrollWebView? = null
     private var isCooldownVisible = false
     private var isStarted = false
@@ -156,7 +160,6 @@ class WebAppActivity : AppCompatActivity() {
 
         applyTaskLabel()
         setupWebView()
-        setupExternalBrowser()
         applyWebTheme()
         setupSwipeRefresh()
         setupBackNavigation()
@@ -171,6 +174,10 @@ class WebAppActivity : AppCompatActivity() {
 
         binding.btnPopupClose.setOnClickListener {
             closePopupWindow()
+        }
+
+        binding.btnRetryLoad.setOnClickListener {
+            retryMainPageLoad()
         }
 
         if (savedInstanceState != null) {
@@ -199,11 +206,7 @@ class WebAppActivity : AppCompatActivity() {
         applyShieldFilters(binding.webView)
         syncTimerUi()
         if (!isCooldownVisible) {
-            if (isExternalBrowserVisible) {
-                binding.externalWebView.onResume()
-            } else {
-                binding.webView.onResume()
-            }
+            binding.webView.onResume()
             popupWebView?.onResume()
         }
 
@@ -211,16 +214,17 @@ class WebAppActivity : AppCompatActivity() {
         // web apps keep consuming time even when another window has focus.
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 1000L)
+        registerNetworkCallback()
     }
 
     override fun onStop() {
         super.onStop()
         isStarted = false
+        unregisterNetworkCallback()
         handler.removeCallbacks(ticker)
         binding.cooldownProgress.removeCallbacks(cooldownFrameUpdater)
         AppPrefs.clearWebAppSession(sessionToken)
         binding.webView.onPause()
-        binding.externalWebView.onPause()
         popupWebView?.onPause()
     }
 
@@ -233,6 +237,7 @@ class WebAppActivity : AppCompatActivity() {
         isStarted = false
         handler.removeCallbacks(ticker)
         binding.cooldownProgress.removeCallbacks(cooldownFrameUpdater)
+        rewardedAdHelper.clear()
         AppPrefs.clearWebAppSession(sessionToken)
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
@@ -247,10 +252,6 @@ class WebAppActivity : AppCompatActivity() {
         binding.webView.stopNestedScroll()
         binding.webView.destroy()
         closePopupWindow()
-        binding.externalSwipeRefresh.removeCanChildScrollUpCallback()
-        binding.externalWebView.removeEnableSwipeRefreshCallback()
-        binding.externalWebView.stopNestedScroll()
-        binding.externalWebView.destroy()
         super.onDestroy()
     }
 
@@ -356,6 +357,7 @@ class WebAppActivity : AppCompatActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 isMainPageLoading = true
+                mainFrameHadError = false
                 onUrlUpdated(url)
             }
 
@@ -369,6 +371,9 @@ class WebAppActivity : AppCompatActivity() {
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 super.onPageCommitVisible(view, url)
+                if (!mainFrameHadError) {
+                    hideOfflineOverlay()
+                }
                 if (view != null) {
                     applyShieldFilters(view, url)
                 }
@@ -379,6 +384,9 @@ class WebAppActivity : AppCompatActivity() {
                 isMainPageLoading = false
                 binding.pageProgress.visibility = View.GONE
                 binding.swipeRefreshContainer.isRefreshing = false
+                if (!mainFrameHadError) {
+                    hideOfflineOverlay()
+                }
                 onUrlUpdated(url)
                 if (view != null) {
                     applyShieldFilters(view, url)
@@ -395,6 +403,11 @@ class WebAppActivity : AppCompatActivity() {
                     isMainPageLoading = false
                     binding.pageProgress.visibility = View.GONE
                     binding.swipeRefreshContainer.isRefreshing = false
+                    if (isNetworkError(error?.errorCode)) {
+                        mainFrameHadError = true
+                        failedUrl = request.url?.toString()
+                        showOfflineOverlay()
+                    }
                 }
             }
 
@@ -410,135 +423,79 @@ class WebAppActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupExternalBrowser() {
-        val webView = binding.externalWebView
-        configureWebViewSettings(webView)
+    private fun isNetworkError(errorCode: Int?): Boolean {
+        return when (errorCode) {
+            WebViewClient.ERROR_HOST_LOOKUP,
+            WebViewClient.ERROR_CONNECT,
+            WebViewClient.ERROR_TIMEOUT,
+            WebViewClient.ERROR_IO,
+            WebViewClient.ERROR_PROXY_AUTHENTICATION -> true
+            WebViewClient.ERROR_UNKNOWN -> !hasValidatedInternet()
+            else -> false
+        }
+    }
 
-        binding.btnExternalClose.setOnClickListener { closeExternalBrowser() }
-        binding.btnExternalRefresh.setOnClickListener { webView.reload() }
+    private fun hasValidatedInternet(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
 
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                if (!isExternalBrowserVisible) return
-                binding.externalPageProgress.visibility =
-                    if (isExternalPageLoading && newProgress in 1..99) View.VISIBLE else View.GONE
-                binding.externalPageProgress.progress = newProgress
-                if (newProgress == 100) {
-                    isExternalPageLoading = false
-                    binding.externalSwipeRefresh.isRefreshing = false
-                }
-            }
+    private fun showOfflineOverlay() {
+        isOfflineVisible = true
+        binding.offlineOverlay.visibility = View.VISIBLE
+    }
 
-            override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: Message?,
-            ): Boolean {
-                return routeNewWindow(resultMsg) { url ->
-                    if (isExternalBrowserVisible && isHttpUrl(url)) {
-                        webView.loadUrl(url)
+    private fun hideOfflineOverlay() {
+        isOfflineVisible = false
+        failedUrl = null
+        if (binding.offlineOverlay.visibility != View.GONE) {
+            binding.offlineOverlay.visibility = View.GONE
+        }
+    }
+
+    private fun retryMainPageLoad() {
+        val target = failedUrl ?: currentUrl.ifBlank { platform.url }
+        // Keep the offline overlay visible until the new page commits so Android's
+        // raw WebView error page never flashes underneath while retrying.
+        mainFrameHadError = false
+        isMainPageLoading = true
+        binding.pageProgress.progress = 15
+        binding.pageProgress.visibility = View.VISIBLE
+        binding.webView.loadUrl(target)
+    }
+
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val hasNet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (hasNet && isOfflineVisible && !isMainPageLoading) {
+                    runOnUiThread {
+                        if (isStarted && isOfflineVisible && !isMainPageLoading) {
+                            retryMainPageLoad()
+                        }
                     }
                 }
-            }
-
-            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                enterFullscreen(view, callback)
-            }
-
-            override fun onHideCustomView() {
-                exitFullscreen()
-            }
-
-            override fun onShowFileChooser(
-                webView: WebView?,
-                filePathCallback: ValueCallback<Array<Uri>>?,
-                fileChooserParams: FileChooserParams?,
-            ): Boolean {
-                return handleShowFileChooser(filePathCallback, fileChooserParams)
             }
         }
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url ?: return false
-                val scheme = url.scheme?.lowercase()
-                return scheme != "http" && scheme != "https"
-            }
-
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                super.onPageStarted(view, url, favicon)
-                if (isExternalBrowserVisible && url != "about:blank") {
-                    isExternalPageLoading = true
-                }
-                onExternalUrlUpdated(url)
-            }
-
-            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                super.doUpdateVisitedHistory(view, url, isReload)
-                onExternalUrlUpdated(url)
-            }
-
-            override fun onPageCommitVisible(view: WebView?, url: String?) {
-                super.onPageCommitVisible(view, url)
-                if (isExternalBrowserVisible && url != "about:blank") {
-                    webView.visibility = View.VISIBLE
-                }
-            }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                isExternalPageLoading = false
-                binding.externalPageProgress.visibility = View.GONE
-                binding.externalSwipeRefresh.isRefreshing = false
-                if (!isExternalBrowserVisible && url == "about:blank") {
-                    webView.clearHistory()
-                    webView.onPause()
-                    return
-                }
-                onExternalUrlUpdated(url)
-                if (isExternalBrowserVisible && url != "about:blank") {
-                    webView.visibility = View.VISIBLE
-                }
-            }
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?,
-            ) {
-                super.onReceivedError(view, request, error)
-                if (request?.isForMainFrame == true) {
-                    isExternalPageLoading = false
-                    binding.externalPageProgress.visibility = View.GONE
-                    binding.externalSwipeRefresh.isRefreshing = false
-                    if (popupWebView != null) {
-                    val popup = popupWebView
-                    if (popup != null && popup.canGoBack()) {
-                        popup.goBack()
-                    } else {
-                        closePopupWindow()
-                    }
-                    return
-                }
-                if (isExternalBrowserVisible) {
-                        webView.visibility = View.VISIBLE
-                    }
-                }
-            }
-
-            override fun onRenderProcessGone(
-                view: WebView?,
-                detail: RenderProcessGoneDetail?,
-            ): Boolean {
-                if (!isFinishing && !isDestroyed) {
-                    recreate()
-                }
-                return true
-            }
+        try {
+            cm.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        } catch (_: Exception) {
         }
+    }
 
-        webView.onPause()
+    private fun unregisterNetworkCallback() {
+        val callback = networkCallback ?: return
+        networkCallback = null
+        try {
+            getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+        } catch (_: Exception) {
+        }
     }
 
     // Keeps real window.open popups attached to WebViewTransport so window.opener.postMessage
@@ -590,6 +547,7 @@ class WebAppActivity : AppCompatActivity() {
                     hasCommittedFirstLoad = true
                     isPopupPageLoading = true
                     binding.txtPopupUrl.text = url
+                    recordOtherHostIfNeeded(url)
                 }
             }
 
@@ -601,6 +559,19 @@ class WebAppActivity : AppCompatActivity() {
                 binding.popupSwipeRefresh.isRefreshing = false
                 if (!url.isNullOrBlank()) {
                     binding.txtPopupUrl.text = url
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?,
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    isPopupPageLoading = false
+                    binding.popupPageProgress.visibility = View.GONE
+                    binding.popupSwipeRefresh.isRefreshing = false
                 }
             }
 
@@ -653,7 +624,7 @@ class WebAppActivity : AppCompatActivity() {
     }
 
     private fun syncStatusBarBackground() {
-        val colorRes = if (popupWebView != null || isExternalBrowserVisible) {
+        val colorRes = if (popupWebView != null) {
             R.color.surface_card
         } else {
             R.color.bg_screen
@@ -670,99 +641,8 @@ class WebAppActivity : AppCompatActivity() {
             lower.contains("auth")
     }
 
-    // Intercepts target="_blank" / window.open URLs via a temporary transport WebView.
-    private fun routeNewWindow(resultMsg: Message?, onUrl: (String) -> Unit): Boolean {
-        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-        val router = WebView(this)
-        var routed = false
-        val dispatch: (String?) -> Unit = { url ->
-            if (!routed) {
-                routed = true
-                if (!url.isNullOrBlank()) {
-                    onUrl(url)
-                }
-                router.destroy()
-            }
-        }
-        router.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                dispatch(request?.url?.toString())
-                return true
-            }
-
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                dispatch(url)
-            }
-
-            override fun onRenderProcessGone(
-                view: WebView?,
-                detail: RenderProcessGoneDetail?,
-            ): Boolean {
-                router.destroy()
-                return true
-            }
-        }
-        transport.webView = router
-        resultMsg.sendToTarget()
-        return true
-    }
-
-    private fun handleNewTabUrl(url: String) {
-        if (!isHttpUrl(url)) return
-        if (isSamePlatform(url, platform)) {
-            binding.webView.loadUrl(url)
-        } else {
-            openExternalBrowser(url)
-        }
-    }
-
-    private fun openExternalBrowser(url: String) {
-        isExternalBrowserVisible = true
-        externalUrl = url
-        binding.txtExternalUrl.text = url
-        binding.externalPageProgress.visibility = View.GONE
-        binding.externalSwipeRefresh.isRefreshing = false
-        // Hide until the new page commits its first frame so the previous page never flashes.
-        binding.externalWebView.visibility = View.INVISIBLE
-        binding.externalBrowserOverlay.visibility = View.VISIBLE
-        syncStatusBarBackground()
-
-        pauseWebMediaAndSuspend(binding.webView) { isExternalBrowserVisible || isCooldownVisible }
-        binding.externalWebView.onResume()
-        binding.externalWebView.loadUrl(url)
-
-        if (isStarted) {
-            updateActiveSessionState()
-            syncTimerUi()
-        }
-    }
-
-    private fun closeExternalBrowser() {
-        if (!isExternalBrowserVisible) return
-        exitFullscreen()
-        isExternalBrowserVisible = false
-        isExternalPageLoading = false
-        externalUrl = ""
-        binding.externalSwipeRefresh.isRefreshing = false
-        binding.externalPageProgress.visibility = View.GONE
-        binding.externalBrowserOverlay.visibility = View.GONE
-        syncStatusBarBackground()
-        // Keep resumed long enough for about:blank to unload the previous page; onPageFinished pauses it.
-        binding.externalWebView.stopLoading()
-        binding.externalWebView.loadUrl("about:blank")
-
-        if (isStarted && !isCooldownVisible) {
-            binding.webView.onResume()
-        }
-        if (isStarted) {
-            updateActiveSessionState()
-            syncTimerUi()
-        }
-    }
-
     private fun setupSwipeRefresh() {
         configureSwipeRefresh(binding.swipeRefreshContainer, binding.webView)
-        configureSwipeRefresh(binding.externalSwipeRefresh, binding.externalWebView)
     }
 
     private fun configureSwipeRefresh(
@@ -776,10 +656,19 @@ class WebAppActivity : AppCompatActivity() {
             ContextCompat.getColor(this, R.color.surface_card),
         )
         container.setOnRefreshListener {
-            webView.reload()
+            if (container === binding.swipeRefreshContainer && isOfflineVisible) {
+                retryMainPageLoad()
+            } else {
+                webView.reload()
+            }
         }
         container.setCanChildScrollUpCallback {
-            isCooldownVisible || webView.canScrollVertically(-1)
+            val blockedByOffline = container === binding.swipeRefreshContainer && isOfflineVisible
+            if (blockedByOffline) {
+                isCooldownVisible
+            } else {
+                isCooldownVisible || webView.canScrollVertically(-1)
+            }
         }
         webView.setEnableSwipeRefreshCallback { enable ->
             container.isEnabled = enable
@@ -791,17 +680,6 @@ class WebAppActivity : AppCompatActivity() {
             currentUrl = url
             recordOtherHostIfNeeded(url)
         }
-        if (isStarted && !isExternalBrowserVisible) {
-            updateActiveSessionState()
-            syncTimerUi()
-        }
-    }
-
-    private fun onExternalUrlUpdated(url: String?) {
-        if (!isExternalBrowserVisible || url.isNullOrBlank() || url == "about:blank") return
-        externalUrl = url
-        binding.txtExternalUrl.text = url
-        recordOtherHostIfNeeded(url)
         if (isStarted) {
             updateActiveSessionState()
             syncTimerUi()
@@ -818,18 +696,7 @@ class WebAppActivity : AppCompatActivity() {
         }
     }
 
-    private fun activeUrl(): String {
-        return if (isExternalBrowserVisible) {
-            binding.externalWebView.url?.takeIf { it != "about:blank" } ?: externalUrl
-        } else {
-            binding.webView.url ?: currentUrl
-        }
-    }
-
-    private fun isHttpUrl(url: String): Boolean {
-        val scheme = url.toUri().scheme?.lowercase()
-        return scheme == "http" || scheme == "https"
-    }
+    private fun activeUrl(): String = binding.webView.url ?: currentUrl
 
     private fun isSamePlatform(url: String, platform: Platform): Boolean {
         val uri = url.toUri()
@@ -900,7 +767,6 @@ class WebAppActivity : AppCompatActivity() {
 
     private fun applyWebTheme() {
         applyWebThemeTo(binding.webView)
-        applyWebThemeTo(binding.externalWebView)
     }
 
     private fun syncDocumentStartScripts(webView: WebView) {
@@ -1016,9 +882,9 @@ class WebAppActivity : AppCompatActivity() {
             exitFullscreen()
             isCooldownVisible = true
             binding.swipeRefreshContainer.isRefreshing = false
-            binding.externalSwipeRefresh.isRefreshing = false
+            binding.popupSwipeRefresh.isRefreshing = false
             binding.webView.setContentAllowsSwipeToRefresh(false)
-            binding.externalWebView.setContentAllowsSwipeToRefresh(false)
+            popupWebView?.setContentAllowsSwipeToRefresh(false)
             applyCooldownBackdrop()
             binding.cooldownOverlay.visibility = View.VISIBLE
             stopWebMediaAndPause()
@@ -1053,13 +919,10 @@ class WebAppActivity : AppCompatActivity() {
         clearWebViewBlur()
         binding.cooldownOverlay.visibility = View.GONE
         binding.webView.setContentAllowsSwipeToRefresh(true)
-        binding.externalWebView.setContentAllowsSwipeToRefresh(true)
+        popupWebView?.setContentAllowsSwipeToRefresh(true)
         if (isStarted) {
-            if (isExternalBrowserVisible) {
-                binding.externalWebView.onResume()
-            } else {
-                binding.webView.onResume()
-            }
+            binding.webView.onResume()
+            popupWebView?.onResume()
         }
     }
 
@@ -1082,8 +945,8 @@ class WebAppActivity : AppCompatActivity() {
     // Pause HTML5 video/audio before calling webView.onPause() so media stops immediately.
     private fun stopWebMediaAndPause() {
         pauseWebMediaAndSuspend(binding.webView) { isCooldownVisible }
-        if (isExternalBrowserVisible) {
-            pauseWebMediaAndSuspend(binding.externalWebView) { isCooldownVisible }
+        popupWebView?.let { popup ->
+            pauseWebMediaAndSuspend(popup) { isCooldownVisible }
         }
     }
 
@@ -1130,24 +993,6 @@ class WebAppActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.ad_load_failed, Toast.LENGTH_SHORT).show()
             }
         )
-    }
-
-    private fun canExternalWebViewGoBack(): Boolean {
-        val list = binding.externalWebView.copyBackForwardList()
-        val prevIndex = list.currentIndex - 1
-        if (prevIndex < 0) return false
-        val prevUrl = list.getItemAtIndex(prevIndex)?.url ?: return false
-        if (prevUrl == "about:blank") return false
-        val uri = prevUrl.toUri()
-        val host = uri.host?.lowercase() ?: return true
-        val path = uri.path?.lowercase() ?: ""
-        val isOutboundRedirect =
-            ((host == "youtube.com" || host.endsWith(".youtube.com")) && path == "/redirect") ||
-                host == "l.instagram.com" ||
-                host == "lm.instagram.com" ||
-                host == "t.co" ||
-                host == "out.reddit.com"
-        return !isOutboundRedirect
     }
 
     private fun enterFullscreen(view: View?, callback: WebChromeClient.CustomViewCallback?) {
@@ -1289,14 +1134,6 @@ class WebAppActivity : AppCompatActivity() {
                     }
                     return
                 }
-                if (isExternalBrowserVisible) {
-                    if (canExternalWebViewGoBack()) {
-                        binding.externalWebView.goBack()
-                    } else {
-                        closeExternalBrowser()
-                    }
-                    return
-                }
                 if (binding.webView.canGoBack()) {
                     binding.webView.goBack()
                 } else {
@@ -1357,12 +1194,10 @@ class WebAppActivity : AppCompatActivity() {
         private const val PROGRESS_MAX = 10_000
         private const val DEFAULT_CIRCLE_TARGET_TIMES_1_5 = 96
 
-        fun createIntent(context: Context, platformId: String, separateWindow: Boolean): Intent {
+        fun createIntent(context: Context, platformId: String): Intent {
             return Intent(Intent.ACTION_VIEW, "desocial://app/$platformId".toUri(), context, WebAppActivity::class.java).apply {
                 putExtra(EXTRA_PLATFORM_ID, platformId)
-                if (separateWindow) {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                }
+                addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
             }
         }
     }

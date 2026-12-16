@@ -76,7 +76,7 @@
     }
 
     function ensureBlockerStyles() {
-        var styleId = 'declutter-content-blocker-style';
+        var styleId = 'desocial-content-blocker-style';
         var style = document.getElementById(styleId);
         if (!style) {
             style = document.createElement('style');
@@ -85,29 +85,29 @@
             if (target) target.appendChild(style);
         }
         style.textContent =
-            '.declutter-content-blocked,' +
-            'ytm-video-with-context-renderer:has(.declutter-content-blocked),' +
-            'ytm-compact-video-renderer:has(.declutter-content-blocked),' +
-            'ytm-rich-item-renderer:has(.declutter-content-blocked),' +
-            'ytd-rich-item-renderer:has(.declutter-content-blocked),' +
-            'ytd-video-renderer:has(.declutter-content-blocked),' +
-            'ytd-compact-video-renderer:has(.declutter-content-blocked),' +
-            'yt-lockup-view-model:has(.declutter-content-blocked),' +
-            'ytm-item-section-renderer:has(> lazy-list > ytm-video-with-context-renderer.declutter-content-blocked:only-child),' +
-            'ytm-item-section-renderer:has(> ytm-video-with-context-renderer.declutter-content-blocked:only-child),' +
-            'ytm-item-section-renderer:has(> lazy-list > .declutter-content-blocked:only-child),' +
-            'ytm-item-section-renderer:has(> .declutter-content-blocked:only-child) {' +
+            '.desocial-content-blocked,' +
+            'ytm-video-with-context-renderer:has(.desocial-content-blocked),' +
+            'ytm-compact-video-renderer:has(.desocial-content-blocked),' +
+            'ytm-rich-item-renderer:has(.desocial-content-blocked),' +
+            'ytd-rich-item-renderer:has(.desocial-content-blocked),' +
+            'ytd-video-renderer:has(.desocial-content-blocked),' +
+            'ytd-compact-video-renderer:has(.desocial-content-blocked),' +
+            'yt-lockup-view-model:has(.desocial-content-blocked),' +
+            'ytm-item-section-renderer:has(> lazy-list > ytm-video-with-context-renderer.desocial-content-blocked:only-child),' +
+            'ytm-item-section-renderer:has(> ytm-video-with-context-renderer.desocial-content-blocked:only-child),' +
+            'ytm-item-section-renderer:has(> lazy-list > .desocial-content-blocked:only-child),' +
+            'ytm-item-section-renderer:has(> .desocial-content-blocked:only-child) {' +
             '  display: none !important;' +
             '}' +
-            'html[data-declutter-blocker-enabled="false"] [data-declutter-action],' +
-            'html[data-declutter-blocker-enabled="false"] .declutter-block-btn,' +
-            'html[data-declutter-blocker-enabled="false"] ytd-menu-service-item-renderer[data-declutter-action],' +
-            'html[data-declutter-blocker-enabled="false"] yt-list-item-view-model[data-declutter-action],' +
-            'html[data-declutter-blocker-enabled="false"] ytm-menu-service-item-renderer[data-declutter-action],' +
-            'html[data-declutter-blocker-enabled="false"] ytm-menu-navigation-item-renderer[data-declutter-action],' +
-            'html[data-declutter-blocker-enabled="false"] ytm-menu-item[data-declutter-action],' +
-            'html[data-declutter-blocker-enabled="false"] tp-yt-paper-item:has(.declutter-block-btn),' +
-            'html[data-declutter-blocker-enabled="false"] yt-list-item-view-model:has(.declutter-block-btn) {' +
+            'html[data-desocial-blocker-enabled="false"] [data-desocial-action],' +
+            'html[data-desocial-blocker-enabled="false"] .desocial-block-btn,' +
+            'html[data-desocial-blocker-enabled="false"] ytd-menu-service-item-renderer[data-desocial-action],' +
+            'html[data-desocial-blocker-enabled="false"] yt-list-item-view-model[data-desocial-action],' +
+            'html[data-desocial-blocker-enabled="false"] ytm-menu-service-item-renderer[data-desocial-action],' +
+            'html[data-desocial-blocker-enabled="false"] ytm-menu-navigation-item-renderer[data-desocial-action],' +
+            'html[data-desocial-blocker-enabled="false"] ytm-menu-item[data-desocial-action],' +
+            'html[data-desocial-blocker-enabled="false"] tp-yt-paper-item:has(.desocial-block-btn),' +
+            'html[data-desocial-blocker-enabled="false"] yt-list-item-view-model:has(.desocial-block-btn) {' +
             '  display: none !important;' +
             '}';
     }
@@ -115,9 +115,9 @@
     function updateBlockerState(enabled) {
         masterEnabled = !!enabled;
         if (document.documentElement) {
-            document.documentElement.setAttribute('data-declutter-blocker-enabled', masterEnabled ? 'true' : 'false');
+            document.documentElement.setAttribute('data-desocial-blocker-enabled', masterEnabled ? 'true' : 'false');
         }
-        window.postMessage({ from: 'DECLUTTER_CONTENT', type: 'setBlockerState', enabled: masterEnabled }, '*');
+        window.postMessage({ from: 'DESOCIAL_CONTENT', type: 'setBlockerState', enabled: masterEnabled }, '*');
     }
 
     function isCurrentChannelPageOf(entry) {
@@ -198,24 +198,24 @@
             }
         }
 
-        var stampedVid = card.getAttribute('data-declutter-video-id');
+        var stampedVid = card.getAttribute('data-desocial-video-id');
         if (!stampedVid || !vId || stampedVid === vId) {
             var attrs = [card].concat(Array.from(card.querySelectorAll(
-                '[data-declutter-channel-id], [data-declutter-channel-handle], [data-declutter-channel-name], ' +
+                '[data-desocial-channel-id], [data-desocial-channel-handle], [data-desocial-channel-name], ' +
                 '[channel-id], [data-channel-id], [browse-id], [data-browse-id]'
             )));
             for (var i = 0; i < attrs.length; i++) {
                 var el = attrs[i];
                 if (el !== card && el.closest(CONTENT_CARD_SELECTORS) !== card) continue;
-                var cid = el.getAttribute('data-declutter-channel-id') || el.getAttribute('channel-id') ||
+                var cid = el.getAttribute('data-desocial-channel-id') || el.getAttribute('channel-id') ||
                     el.getAttribute('data-channel-id') || el.getAttribute('browse-id') || el.getAttribute('data-browse-id');
                 if (cid && cid.indexOf('UC') === 0) channelIds.add(cid);
                 else if (cid && cid.charAt(0) === '@') handles.add(cid.toLowerCase());
 
-                var h = el.getAttribute('data-declutter-channel-handle');
+                var h = el.getAttribute('data-desocial-channel-handle');
                 if (h) handles.add(h.charAt(0) === '@' ? h.toLowerCase() : '@' + h.toLowerCase());
 
-                var n = el.getAttribute('data-declutter-channel-name');
+                var n = el.getAttribute('data-desocial-channel-name');
                 if (n && n.trim()) names.add(n.trim().toLowerCase());
             }
         }
@@ -314,9 +314,9 @@
     }
 
     function clearBlockedElement(el) {
-        el.classList.remove('declutter-content-blocked');
-        delete el.dataset.declutterBlockedReason;
-        delete el.dataset.declutterBlockedShelf;
+        el.classList.remove('desocial-content-blocked');
+        delete el.dataset.desocialBlockedReason;
+        delete el.dataset.desocialBlockedShelf;
         if (el.style.display === 'none') el.style.removeProperty('display');
         el.removeAttribute('is-dismissed');
     }
@@ -325,7 +325,7 @@
         ensureBlockerStyles();
 
         if (!masterEnabled) {
-            var allBlocked = document.querySelectorAll('.declutter-content-blocked, [data-declutter-blocked-reason], [data-declutter-blocked-shelf]');
+            var allBlocked = document.querySelectorAll('.desocial-content-blocked, [data-desocial-blocked-reason], [data-desocial-blocked-shelf]');
             for (var b = 0; b < allBlocked.length; b++) clearBlockedElement(allBlocked[b]);
             return;
         }
@@ -356,15 +356,15 @@
 
             var outer = card.closest('ytm-video-with-context-renderer, ytm-compact-video-renderer, ytm-rich-item-renderer, ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model');
             if (reason) {
-                card.classList.add('declutter-content-blocked');
-                card.dataset.declutterBlockedReason = reason;
+                card.classList.add('desocial-content-blocked');
+                card.dataset.desocialBlockedReason = reason;
                 if (outer && outer !== card) {
-                    outer.classList.add('declutter-content-blocked');
-                    outer.dataset.declutterBlockedReason = reason;
+                    outer.classList.add('desocial-content-blocked');
+                    outer.dataset.desocialBlockedReason = reason;
                 }
-            } else if (card.classList.contains('declutter-content-blocked') || card.dataset.declutterBlockedReason) {
+            } else if (card.classList.contains('desocial-content-blocked') || card.dataset.desocialBlockedReason) {
                 clearBlockedElement(card);
-                if (outer && outer !== card && !outer.querySelector('.declutter-content-blocked')) {
+                if (outer && outer !== card && !outer.querySelector('.desocial-content-blocked')) {
                     clearBlockedElement(outer);
                 }
             }
@@ -377,15 +377,15 @@
             if (items.length > 0) {
                 var allHidden = true;
                 for (var k = 0; k < items.length; k++) {
-                    if (!items[k].classList.contains('declutter-content-blocked') && !items[k].closest('.declutter-content-blocked')) {
+                    if (!items[k].classList.contains('desocial-content-blocked') && !items[k].closest('.desocial-content-blocked')) {
                         allHidden = false;
                         break;
                     }
                 }
                 if (allHidden) {
-                    shelf.classList.add('declutter-content-blocked');
-                    shelf.dataset.declutterBlockedShelf = 'true';
-                } else if (shelf.dataset.declutterBlockedShelf) {
+                    shelf.classList.add('desocial-content-blocked');
+                    shelf.dataset.desocialBlockedShelf = 'true';
+                } else if (shelf.dataset.desocialBlockedShelf) {
                     clearBlockedElement(shelf);
                 }
             }
@@ -479,7 +479,7 @@
     }
 
     window.addEventListener('message', function(event) {
-        if (event.source !== window || !event.data || event.data.from !== 'DECLUTTER_PAGE') return;
+        if (event.source !== window || !event.data || event.data.from !== 'DESOCIAL_PAGE') return;
         if (event.data.type === 'contextBlockData') {
             handleContextBlock(event.data.data);
         } else if (event.data.type === 'videoChannelMapUpdate' && Array.isArray(event.data.data)) {

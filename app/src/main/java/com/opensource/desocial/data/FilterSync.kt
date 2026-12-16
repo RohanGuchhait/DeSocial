@@ -1,15 +1,19 @@
 package com.opensource.desocial.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.edit
+import com.opensource.desocial.BuildConfig
 import com.opensource.desocial.R
 import com.opensource.desocial.model.ShieldFilter
 import com.opensource.desocial.model.ShieldFilters
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 
@@ -31,18 +35,24 @@ object FilterSync {
 
     private const val PREFS_NAME = "desocial_filter_sync"
     private const val KEY_LAST_SYNCED_MS = "last_synced_ms"
+    private const val KEY_CACHED_VERSION_CODE = "cached_version_code"
     private const val KEY_ETAG_PREFIX = "etag_"
     private const val CACHE_DIR_NAME = "filters_cache"
     private const val RAW_BASE_URL =
         "https://raw.githubusercontent.com/RohanGuchhait/DeSocial/main/app/src/main/assets/"
-    private const val AUTO_SYNC_COOLDOWN_MS = 30 * 60 * 1000L
-    private const val CONNECT_TIMEOUT_MS = 6000
-    private const val READ_TIMEOUT_MS = 6000
+    private const val AUTO_SYNC_COOLDOWN_MS = 6 * 60 * 60 * 1000L
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 15_000
+    private const val INITIAL_PROBE_FAIL_LIMIT = 1
 
     private val CSS_COMMENT_REGEX = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
     private val executor = Executors.newSingleThreadExecutor()
+    private val fetchPool = Executors.newFixedThreadPool(4)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArraySet<(FilterSyncState) -> Unit>()
+
+    @Volatile
+    private var cacheVersionChecked = false
 
     @Volatile
     private var currentStatus = FilterSyncStatus.IDLE
@@ -54,6 +64,7 @@ object FilterSync {
     private var lastSyncWasManual = false
 
     fun getState(context: Context): FilterSyncState {
+        ensureCacheMatchesAppVersion(context)
         val lastSynced = syncPrefs(context).getLong(KEY_LAST_SYNCED_MS, 0L)
         return FilterSyncState(currentStatus, lastSynced, lastSyncWasManual)
     }
@@ -80,6 +91,7 @@ object FilterSync {
     }
 
     fun readCss(context: Context, assetPath: String): String {
+        ensureCacheMatchesAppVersion(context)
         val cached = cacheFile(context, assetPath)
         if (cached.isFile) {
             return try {
@@ -115,6 +127,13 @@ object FilterSync {
     }
 
     private fun startSync(appContext: Context, manual: Boolean) {
+        if (!hasNetworkConnection(appContext)) {
+            lastSyncWasManual = manual
+            currentStatus = if (manual) FilterSyncStatus.FAILED else FilterSyncStatus.IDLE
+            notifyListeners(appContext)
+            return
+        }
+
         isSyncRunning = true
         lastSyncWasManual = manual
         if (manual) {
@@ -123,22 +142,54 @@ object FilterSync {
         }
 
         executor.execute {
+            ensureCacheMatchesAppVersion(appContext)
             val assets = ShieldFilters.allCssAssets()
             val prefs = syncPrefs(appContext)
             var anyChanged = false
             var succeeded = 0
+            var initialFailures = 0
+            var startIndex = 0
 
-            for (assetPath in assets) {
-                val outcome = fetchSingleCss(appContext, prefs, assetPath)
-                if (outcome != FetchOutcome.ERROR) {
+            // Probe sequentially first so offline or hanging networks fail fast instead of stalling.
+            while (startIndex < assets.size && succeeded == 0 && initialFailures < INITIAL_PROBE_FAIL_LIMIT) {
+                val outcome = fetchSingleCss(appContext, prefs, assets[startIndex])
+                startIndex++
+                if (outcome == FetchOutcome.ERROR) {
+                    initialFailures++
+                } else {
                     succeeded++
-                }
-                if (outcome == FetchOutcome.CHANGED) {
-                    if (!anyChanged && !manual) {
-                        currentStatus = FilterSyncStatus.SYNCING
-                        notifyListeners(appContext)
+                    if (outcome == FetchOutcome.CHANGED) {
+                        if (!anyChanged && !manual) {
+                            currentStatus = FilterSyncStatus.SYNCING
+                            notifyListeners(appContext)
+                        }
+                        anyChanged = true
                     }
-                    anyChanged = true
+                }
+            }
+
+            if (succeeded > 0 && startIndex < assets.size) {
+                val remaining = assets.subList(startIndex, assets.size)
+                val tasks = remaining.map { assetPath ->
+                    Callable { fetchSingleCss(appContext, prefs, assetPath) }
+                }
+                val futures = fetchPool.invokeAll(tasks)
+                for (future in futures) {
+                    val outcome = try {
+                        future.get()
+                    } catch (_: Exception) {
+                        FetchOutcome.ERROR
+                    }
+                    if (outcome != FetchOutcome.ERROR) {
+                        succeeded++
+                    }
+                    if (outcome == FetchOutcome.CHANGED) {
+                        if (!anyChanged && !manual) {
+                            currentStatus = FilterSyncStatus.SYNCING
+                            notifyListeners(appContext)
+                        }
+                        anyChanged = true
+                    }
                 }
             }
 
@@ -200,6 +251,29 @@ object FilterSync {
             FetchOutcome.ERROR
         } finally {
             conn?.disconnect()
+        }
+    }
+
+    private fun hasNetworkConnection(context: Context): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun ensureCacheMatchesAppVersion(context: Context) {
+        if (cacheVersionChecked) return
+        synchronized(this) {
+            if (cacheVersionChecked) return
+            val prefs = syncPrefs(context)
+            val cachedVersion = prefs.getInt(KEY_CACHED_VERSION_CODE, -1)
+            if (cachedVersion != BuildConfig.VERSION_CODE) {
+                File(context.applicationContext.filesDir, CACHE_DIR_NAME).deleteRecursively()
+                prefs.edit {
+                    clear()
+                    putInt(KEY_CACHED_VERSION_CODE, BuildConfig.VERSION_CODE)
+                }
+            }
+            cacheVersionChecked = true
         }
     }
 
