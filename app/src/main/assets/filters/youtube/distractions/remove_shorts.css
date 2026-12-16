@@ -24,7 +24,7 @@ ytm-pivot-bar-item-renderer:has(.pivot-shorts) {
 }
 
 /* Bottom Bar Fast*/
-ytm-pivot-bar-renderer:has(.pivot-bar-item-tab) ytm-pivot-bar-item-renderer:has-text(Shorts) {
+ytm-pivot-bar-renderer:has(.pivot-bar-item-tab) ytm-pivot-bar-item-renderer:nth-child(2) {
     display: none !important;
 }
 
