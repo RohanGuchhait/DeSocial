@@ -23,6 +23,12 @@ ytm-pivot-bar-item-renderer:has(.pivot-shorts) {
     display: none !important;
 }
 
+/* Bottom Bar Fast*/
+ytm-pivot-bar-renderer:has(.pivot-bar-item-tab) ytm-pivot-bar-item-renderer:has-text(Shorts) {
+    display: none !important;
+}
+
+
 /* Home */
 .ytGridShelfViewModelHost {
     display: none !important;
