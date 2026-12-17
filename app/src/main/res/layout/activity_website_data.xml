@@ -45,59 +45,28 @@
             android:textColor="@color/text_primary"
             android:textSize="22sp" />
 
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/btnSearch"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="10dp"
-            android:clickable="true"
-            android:contentDescription="@string/search_websites"
-            android:focusable="true"
-            app:cardBackgroundColor="@color/surface_card"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
-
-            <ImageView
-                android:id="@+id/imgSearchIcon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_search"
-                app:tint="@color/text_primary" />
-        </com.google.android.material.card.MaterialCardView>
-
-        <com.google.android.material.card.MaterialCardView
+        <ImageView
             android:id="@+id/btnDeleteAll"
             android:layout_width="40dp"
             android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:contentDescription="@string/clear_all_data_title"
             android:focusable="true"
-            app:cardBackgroundColor="@color/surface_card"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
-
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_delete"
-                app:tint="@color/timer_red" />
-        </com.google.android.material.card.MaterialCardView>
+            android:padding="8dp"
+            android:src="@drawable/ic_delete"
+            app:tint="@color/timer_red" />
     </LinearLayout>
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/searchBarCard"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="52dp"
         android:layout_marginHorizontal="20dp"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="8dp"
-        android:visibility="gone"
         app:cardBackgroundColor="@color/surface_card"
-        app:cardCornerRadius="16dp"
+        app:cardCornerRadius="26dp"
         app:cardElevation="0dp"
         app:strokeWidth="0dp">
 
@@ -106,7 +75,7 @@
             android:layout_height="match_parent"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="14dp">
+            android:paddingHorizontal="18dp">
 
             <ImageView
                 android:layout_width="20dp"

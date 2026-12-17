@@ -1,5 +1,6 @@
 package com.opensource.desocial.ui.main
 
+import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -7,24 +8,33 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.PagerSnapHelper
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.FilterSync
 import com.opensource.desocial.data.TrustedClock
 import com.opensource.desocial.databinding.ActivityMainBinding
+import com.opensource.desocial.databinding.PageSmartTimerBinding
+import com.opensource.desocial.databinding.PageTaskBoardBinding
 import com.opensource.desocial.model.Platform
 import com.opensource.desocial.model.SupportedPlatforms
 import com.opensource.desocial.ui.settings.SettingsActivity
@@ -36,17 +46,75 @@ import com.opensource.desocial.util.formatDuration
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private lateinit var timerPageBinding: PageSmartTimerBinding
+    private lateinit var taskPageBinding: PageTaskBoardBinding
+    private lateinit var headerPagerAdapter: HeaderPagerAdapter
+    private lateinit var headerSnapHelper: PagerSnapHelper
     private lateinit var prefs: AppPrefs
     private lateinit var adapter: PlatformAdapter
     private lateinit var sheetBehavior: BottomSheetBehavior<NestedScrollView>
 
     private var currentSlideOffset = 0f
+    private var currentHeaderPage = 0
+    private var taskBoardEnabled = false
     private var isStarted = false
     private var lastRenderedProgress = -1
     private var lastIndicatorColor: Int? = null
     private var progressAnimator: ValueAnimator? = null
+    private var guideColorAnimator: ValueAnimator? = null
+    private var pendingAutoSwipeToTasks = false
+    private var pendingGuideCelebration = false
+    private var isCelebratingGuide = false
 
     private val handler = Handler(Looper.getMainLooper())
+    private val autoSwipeToTasksRunnable = Runnable {
+        if (isStarted && taskBoardEnabled) {
+            snapHeaderToPage(1, animate = true)
+        }
+    }
+    private val guideCrossfadeRunnable = Runnable {
+        if (!isCelebratingGuide) return@Runnable
+        taskPageBinding.guideChecklistContent.animate()
+            .alpha(0f)
+            .setDuration(200L)
+            .start()
+
+        val done = taskPageBinding.guideDoneOverlay
+        done.visibility = View.VISIBLE
+        done.alpha = 0f
+        done.scaleX = 0.84f
+        done.scaleY = 0.84f
+        done.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(320L)
+            .setInterpolator(OvershootInterpolator(1.2f))
+            .start()
+
+        val card = taskPageBinding.cardQuickGuide
+        val surfaceColor = ContextCompat.getColor(this, R.color.surface_card)
+        val greenColor = ContextCompat.getColor(this, R.color.timer_green)
+        val targetCardColor = ColorUtils.blendARGB(surfaceColor, greenColor, 0.16f)
+        guideColorAnimator?.cancel()
+        guideColorAnimator = ValueAnimator.ofObject(ArgbEvaluator(), surfaceColor, targetCardColor).apply {
+            duration = 320L
+            addUpdateListener { anim ->
+                card.setCardBackgroundColor(anim.animatedValue as Int)
+            }
+            start()
+        }
+
+        handler.postDelayed(guideExitRunnable, 950L)
+    }
+    private val guideExitRunnable = Runnable {
+        if (!isCelebratingGuide) return@Runnable
+        snapHeaderToPage(0, animate = true)
+        handler.postDelayed(guideHideBoardRunnable, 360L)
+    }
+    private val guideHideBoardRunnable = Runnable {
+        finishGuideCelebration()
+    }
     private val timerRefresh = object : Runnable {
         override fun run() {
             renderTimer(animate = true)
@@ -64,7 +132,7 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             updateCooldownSweep()
-            binding.timerProgress.postOnAnimation(this)
+            timerPageBinding.timerProgress.postOnAnimation(this)
         }
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -94,20 +162,24 @@ class MainActivity : AppCompatActivity() {
             currentSlideOffset = savedInstanceState.getFloat(STATE_SLIDE_OFFSET, 0f)
         }
         setupPlatformList()
+        setupHeaderPager()
         setupSocialSheet()
 
         binding.btnSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        binding.btnManagePlatforms.setOnClickListener { openManageSheet() }
+        binding.btnManagePlatforms.setOnClickListener {
+            completeGuideTask(deferCelebration = true) { prefs.guideDoneManage = true }
+            openManageSheet()
+        }
         binding.cardEmptyState.setOnClickListener { openManageSheet() }
         val openTimerInfo = View.OnClickListener {
             if (currentSlideOffset < 0.5f) {
                 openSmartTimerSheet()
             }
         }
-        binding.timerProgress.setOnClickListener(openTimerInfo)
-        binding.expandedTimerLabels.setOnClickListener(openTimerInfo)
+        timerPageBinding.timerProgress.setOnClickListener(openTimerInfo)
+        timerPageBinding.expandedTimerLabels.setOnClickListener(openTimerInfo)
 
         AdConsent.requestConsent(this)
     }
@@ -138,6 +210,8 @@ class MainActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             refreshPinnedShortcuts()
+            runAutoSwipeToTasksIfPending()
+            playGuideCelebrationIfPending()
         }
     }
 
@@ -147,20 +221,33 @@ class MainActivity : AppCompatActivity() {
         prefs.unregisterListener(prefsListener)
         unregisterReceiver(shortcutPinnedReceiver)
         handler.removeCallbacks(timerRefresh)
-        binding.timerProgress.removeCallbacks(cooldownFrameUpdater)
+        handler.removeCallbacks(autoSwipeToTasksRunnable)
+        handler.removeCallbacks(guideCrossfadeRunnable)
+        handler.removeCallbacks(guideExitRunnable)
+        handler.removeCallbacks(guideHideBoardRunnable)
+        timerPageBinding.timerProgress.removeCallbacks(cooldownFrameUpdater)
         progressAnimator?.cancel()
         progressAnimator = null
+        guideColorAnimator?.cancel()
+        guideColorAnimator = null
+        taskPageBinding.cardQuickGuide.animate().cancel()
+        taskPageBinding.pillGuideProgress.animate().cancel()
+        taskPageBinding.guideChecklistContent.animate().cancel()
+        taskPageBinding.guideDoneOverlay.animate().cancel()
+        if (isCelebratingGuide) {
+            finishGuideCelebration()
+        }
         if (lastRenderedProgress >= 0) {
-            binding.timerProgress.progress = lastRenderedProgress
+            timerPageBinding.timerProgress.progress = lastRenderedProgress
         }
     }
 
     private fun scheduleTimerRefreshIfNeeded() {
         handler.removeCallbacks(timerRefresh)
-        binding.timerProgress.removeCallbacks(cooldownFrameUpdater)
+        timerPageBinding.timerProgress.removeCallbacks(cooldownFrameUpdater)
         if (!isStarted) return
         if (prefs.isInCooldown()) {
-            binding.timerProgress.postOnAnimation(cooldownFrameUpdater)
+            timerPageBinding.timerProgress.postOnAnimation(cooldownFrameUpdater)
         } else if (shouldKeepRefreshing()) {
             handler.postDelayed(timerRefresh, 1000L)
         }
@@ -181,6 +268,64 @@ class MainActivity : AppCompatActivity() {
         binding.recyclerPlatforms.adapter = adapter
     }
 
+    private fun setupHeaderPager() {
+        timerPageBinding = PageSmartTimerBinding.inflate(layoutInflater)
+        taskPageBinding = PageTaskBoardBinding.inflate(layoutInflater)
+
+        headerPagerAdapter = HeaderPagerAdapter(timerPageBinding.root, taskPageBinding.root)
+        val layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        binding.timerPager.layoutManager = layoutManager
+        binding.timerPager.adapter = headerPagerAdapter
+        binding.timerPager.setItemViewCacheSize(2)
+        binding.timerPager.itemAnimator = null
+
+        headerSnapHelper = PagerSnapHelper()
+        headerSnapHelper.attachToRecyclerView(binding.timerPager)
+
+        binding.timerPager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (!taskBoardEnabled) return
+                val snapped = headerSnapHelper.findSnapView(layoutManager) ?: return
+                val pos = layoutManager.getPosition(snapped)
+                if (pos in 0..1 && pos != currentHeaderPage) {
+                    currentHeaderPage = pos
+                    updatePagerDots(pos)
+                }
+            }
+        })
+
+        binding.dotTimer.setOnClickListener { snapHeaderToPage(0, animate = true) }
+        binding.dotTasks.setOnClickListener { snapHeaderToPage(1, animate = true) }
+    }
+
+    private fun snapHeaderToPage(page: Int, animate: Boolean) {
+        val clamped = if (taskBoardEnabled) page.coerceIn(0, 1) else 0
+        currentHeaderPage = clamped
+        updatePagerDots(clamped)
+        if (animate) {
+            binding.timerPager.smoothScrollToPosition(clamped)
+        } else {
+            binding.timerPager.scrollToPosition(clamped)
+        }
+    }
+
+    private fun updatePagerDots(activePage: Int) {
+        val activeWidth = dpToPx(14f).toInt()
+        val inactiveWidth = dpToPx(5f).toInt()
+        val activeColor = ContextCompat.getColor(this, R.color.text_primary)
+        val inactiveColor = ContextCompat.getColor(this, R.color.divider)
+
+        binding.dotTimer.layoutParams = binding.dotTimer.layoutParams.apply {
+            width = if (activePage == 0) activeWidth else inactiveWidth
+        }
+        binding.dotTimer.setCardBackgroundColor(if (activePage == 0) activeColor else inactiveColor)
+
+        binding.dotTasks.layoutParams = binding.dotTasks.layoutParams.apply {
+            width = if (activePage == 1) activeWidth else inactiveWidth
+        }
+        binding.dotTasks.setCardBackgroundColor(if (activePage == 1) activeColor else inactiveColor)
+    }
+
     private fun setupSocialSheet() {
         sheetBehavior = BottomSheetBehavior.from(binding.socialSheet)
         sheetBehavior.isHideable = false
@@ -198,13 +343,6 @@ class MainActivity : AppCompatActivity() {
                 applySlideTransition(currentSlideOffset)
             }
         }
-
-        val syncLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            syncSlideOffsetFromSheetState()
-            applySlideTransition(currentSlideOffset)
-        }
-        binding.timerProgress.addOnLayoutChangeListener(syncLayout)
-        binding.expandedTimerLabels.addOnLayoutChangeListener(syncLayout)
 
         sheetBehavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
             override fun onStateChanged(bottomSheet: View, newState: Int) {
@@ -225,43 +363,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncSlideOffsetFromSheetState() {
-        when (sheetBehavior.state) {
-            BottomSheetBehavior.STATE_EXPANDED -> currentSlideOffset = 1f
-            BottomSheetBehavior.STATE_COLLAPSED -> currentSlideOffset = 0f
+        if (sheetBehavior.state == BottomSheetBehavior.STATE_EXPANDED) {
+            currentSlideOffset = 1f
+        } else if (sheetBehavior.state == BottomSheetBehavior.STATE_COLLAPSED) {
+            currentSlideOffset = 0f
         }
     }
 
     private fun applySlideTransition(progress: Float) {
-        val root = binding.rootContainer
-        val ring = binding.timerProgress
-        val labels = binding.expandedTimerLabels
-
-        val contentWidth = root.width - root.paddingLeft - root.paddingRight
-        if (contentWidth <= 0 || ring.width == 0) return
-
-        val topBarHeight = binding.topBar.height.toFloat()
-        val timerZoneHeight = dpToPx(224f)
-
-        val centerX = contentWidth / 2f
-        val centerY = topBarHeight + timerZoneHeight / 2f - dpToPx(28f) * progress
+        val header = binding.timerHeaderZone
+        if (header.width == 0) return
 
         val expandedScale = 1f - 0.18f * progress
         val expandedAlpha = (1f - progress * 1.6f).coerceIn(0f, 1f)
         val expandedVisibility = if (expandedAlpha > 0.01f) View.VISIBLE else View.INVISIBLE
 
-        ring.scaleX = expandedScale
-        ring.scaleY = expandedScale
-        ring.translationX = centerX - ring.width / 2f
-        ring.translationY = centerY - ring.height / 2f
-        ring.alpha = expandedAlpha
-        ring.visibility = expandedVisibility
-
-        labels.scaleX = expandedScale
-        labels.scaleY = expandedScale
-        labels.translationX = centerX - labels.width / 2f
-        labels.translationY = centerY - labels.height / 2f
-        labels.alpha = expandedAlpha
-        labels.visibility = expandedVisibility
+        header.scaleX = expandedScale
+        header.scaleY = expandedScale
+        header.translationY = -dpToPx(28f) * progress
+        header.alpha = expandedAlpha
+        header.visibility = expandedVisibility
     }
 
     private fun refreshPlatforms() {
@@ -272,10 +393,131 @@ class MainActivity : AppCompatActivity() {
         val hasItems = visible.isNotEmpty()
         binding.cardEmptyState.visibility = if (hasItems) View.GONE else View.VISIBLE
         binding.recyclerPlatforms.visibility = if (hasItems) View.VISIBLE else View.GONE
+        refreshQuickGuide()
     }
 
     private fun refreshPinnedShortcuts() {
         adapter.updatePinnedIds(ShortcutHelper.pinnedPlatformIds(this))
+    }
+
+    private fun completeGuideTask(deferCelebration: Boolean = false, markDone: () -> Unit) {
+        val wasCompleted = prefs.isQuickGuideCompleted()
+        markDone()
+        if (!wasCompleted && prefs.isQuickGuideCompleted() && taskBoardEnabled) {
+            pendingGuideCelebration = true
+            renderGuideRows(doneManage = true, doneShield = true, doneHome = true)
+            if (!deferCelebration && hasWindowFocus()) {
+                playGuideCelebrationIfPending()
+            }
+        } else {
+            refreshQuickGuide()
+        }
+    }
+
+    private fun refreshQuickGuide() {
+        if (pendingGuideCelebration || isCelebratingGuide) return
+        val hasApps = prefs.enabledPlatformIds.isNotEmpty()
+        val visible = hasApps && prefs.shouldShowQuickGuide()
+        if (!visible) {
+            pendingAutoSwipeToTasks = false
+            taskBoardEnabled = false
+            headerPagerAdapter.setShowTaskBoard(false)
+            binding.pagerDots.visibility = View.GONE
+            snapHeaderToPage(0, animate = false)
+            return
+        }
+
+        taskBoardEnabled = true
+        headerPagerAdapter.setShowTaskBoard(true)
+        binding.pagerDots.visibility = View.VISIBLE
+        resetGuideCardVisuals()
+        renderGuideRows(
+            doneManage = prefs.guideDoneManage,
+            doneShield = prefs.guideDoneShield,
+            doneHome = prefs.guideDoneHome,
+        )
+        updatePagerDots(currentHeaderPage)
+
+        if (!prefs.guideAutoSwiped) {
+            prefs.guideAutoSwiped = true
+            pendingAutoSwipeToTasks = true
+            if (hasWindowFocus()) {
+                runAutoSwipeToTasksIfPending()
+            }
+        }
+    }
+
+    private fun runAutoSwipeToTasksIfPending() {
+        if (!pendingAutoSwipeToTasks || !isStarted || !taskBoardEnabled) return
+        pendingAutoSwipeToTasks = false
+        handler.removeCallbacks(autoSwipeToTasksRunnable)
+        handler.postDelayed(autoSwipeToTasksRunnable, 260L)
+    }
+
+    private fun renderGuideRows(doneManage: Boolean, doneShield: Boolean, doneHome: Boolean) {
+        val completedCount = listOf(doneManage, doneShield, doneHome).count { it }
+        taskPageBinding.txtGuideProgress.text = getString(R.string.guide_progress, completedCount)
+        applyGuideRowState(taskPageBinding.imgGuideManageIcon, taskPageBinding.txtGuideManageTitle, R.drawable.ic_add, doneManage)
+        applyGuideRowState(taskPageBinding.imgGuideShieldIcon, taskPageBinding.txtGuideShieldTitle, R.drawable.ic_shield, doneShield)
+        applyGuideRowState(taskPageBinding.imgGuideHomeIcon, taskPageBinding.txtGuideHomeTitle, R.drawable.ic_add_to_home, doneHome)
+    }
+
+    private fun applyGuideRowState(icon: ImageView, titleView: View, defaultIconRes: Int, done: Boolean) {
+        icon.setImageResource(if (done) R.drawable.ic_check_circle else defaultIconRes)
+        icon.imageTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(this, if (done) R.color.timer_green else R.color.text_primary)
+        )
+        titleView.alpha = if (done) 0.55f else 1f
+    }
+
+    private fun playGuideCelebrationIfPending() {
+        if (!pendingGuideCelebration || isCelebratingGuide || !isStarted) return
+        pendingGuideCelebration = false
+        isCelebratingGuide = true
+
+        if (currentHeaderPage != 1) {
+            snapHeaderToPage(1, animate = true)
+        }
+
+        val greenColor = ContextCompat.getColor(this, R.color.timer_green)
+        taskPageBinding.pillGuideProgress.setCardBackgroundColor(greenColor)
+        taskPageBinding.txtGuideProgress.setTextColor(ContextCompat.getColor(this, R.color.on_accent))
+        taskPageBinding.pillGuideProgress.scaleX = 0.85f
+        taskPageBinding.pillGuideProgress.scaleY = 0.85f
+        taskPageBinding.pillGuideProgress.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(260L)
+            .setInterpolator(OvershootInterpolator(1.6f))
+            .start()
+
+        handler.removeCallbacks(guideCrossfadeRunnable)
+        handler.removeCallbacks(guideExitRunnable)
+        handler.removeCallbacks(guideHideBoardRunnable)
+        handler.postDelayed(guideCrossfadeRunnable, 320L)
+    }
+
+    private fun finishGuideCelebration() {
+        isCelebratingGuide = false
+        pendingGuideCelebration = false
+        resetGuideCardVisuals()
+        taskBoardEnabled = false
+        headerPagerAdapter.setShowTaskBoard(false)
+        binding.pagerDots.visibility = View.GONE
+        snapHeaderToPage(0, animate = false)
+    }
+
+    private fun resetGuideCardVisuals() {
+        taskPageBinding.cardQuickGuide.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface_card))
+        taskPageBinding.pillGuideProgress.scaleX = 1f
+        taskPageBinding.pillGuideProgress.scaleY = 1f
+        taskPageBinding.pillGuideProgress.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface_tonal))
+        taskPageBinding.txtGuideProgress.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        taskPageBinding.guideChecklistContent.alpha = 1f
+        taskPageBinding.guideDoneOverlay.visibility = View.GONE
+        taskPageBinding.guideDoneOverlay.alpha = 1f
+        taskPageBinding.guideDoneOverlay.scaleX = 1f
+        taskPageBinding.guideDoneOverlay.scaleY = 1f
     }
 
     private fun shouldKeepRefreshing(): Boolean {
@@ -296,7 +538,7 @@ class MainActivity : AppCompatActivity() {
         val progress: Int
         val formatted: String
         val color: Int
-        val statusRes: Int?
+        val statusRes: Int
 
         when {
             prefs.isInCooldown() -> {
@@ -311,7 +553,7 @@ class MainActivity : AppCompatActivity() {
                 progress = PROGRESS_MAX
                 formatted = getString(R.string.timer_paused)
                 color = ContextCompat.getColor(this, R.color.timer_paused)
-                statusRes = null
+                statusRes = R.string.timer_tap_for_info
             }
             else -> {
                 val remaining = prefs.remainingSeconds
@@ -325,38 +567,30 @@ class MainActivity : AppCompatActivity() {
                     else -> R.color.timer_red
                 }
                 color = ContextCompat.getColor(this, colorRes)
-                statusRes = R.string.timer_remaining
+                statusRes = R.string.timer_tap_for_info
             }
         }
 
         if (lastIndicatorColor != color) {
-            binding.timerProgress.setIndicatorColor(color)
+            timerPageBinding.timerProgress.setIndicatorColor(color)
             lastIndicatorColor = color
         }
 
         val isAnimating = progressAnimator?.isRunning == true
         val needsProgressUpdate = lastRenderedProgress != progress ||
-            (!isAnimating && binding.timerProgress.progress != progress)
+            (!isAnimating && timerPageBinding.timerProgress.progress != progress)
         val shouldSweep = animate && !prefs.isInCooldown() && lastRenderedProgress >= 0 && needsProgressUpdate
         if (shouldSweep) {
             animateRingProgress(progress)
         } else if (!animate || prefs.isInCooldown() || needsProgressUpdate) {
             progressAnimator?.cancel()
             progressAnimator = null
-            binding.timerProgress.progress = progress
+            timerPageBinding.timerProgress.progress = progress
         }
         lastRenderedProgress = progress
 
-        val statusVisibility = if (statusRes != null) View.VISIBLE else View.GONE
-        val labelsChanged = binding.txtTimerValue.text != formatted || binding.txtTimerStatus.visibility != statusVisibility
-        binding.txtTimerValue.text = formatted
-        binding.txtTimerStatus.visibility = statusVisibility
-        if (statusRes != null) {
-            binding.txtTimerStatus.setText(statusRes)
-        }
-        if (labelsChanged) {
-            binding.expandedTimerLabels.post { applySlideTransition(currentSlideOffset) }
-        }
+        timerPageBinding.txtTimerValue.text = formatted
+        timerPageBinding.txtTimerStatus.setText(statusRes)
     }
 
     private fun updateCooldownSweep() {
@@ -367,24 +601,23 @@ class MainActivity : AppCompatActivity() {
 
         progressAnimator?.cancel()
         progressAnimator = null
-        binding.timerProgress.progress = progress
+        timerPageBinding.timerProgress.progress = progress
         lastRenderedProgress = progress
 
-        if (binding.txtTimerValue.text != formatted) {
-            binding.txtTimerValue.text = formatted
-            binding.expandedTimerLabels.post { applySlideTransition(currentSlideOffset) }
+        if (timerPageBinding.txtTimerValue.text != formatted) {
+            timerPageBinding.txtTimerValue.text = formatted
         }
     }
 
     private fun animateRingProgress(target: Int) {
-        val start = binding.timerProgress.progress
+        val start = timerPageBinding.timerProgress.progress
         progressAnimator?.cancel()
         progressAnimator = ValueAnimator.ofInt(start, target).apply {
             duration = 950L
             interpolator = LinearInterpolator()
             addUpdateListener { anim ->
                 val value = anim.animatedValue as Int
-                binding.timerProgress.progress = value
+                timerPageBinding.timerProgress.progress = value
             }
             start()
         }
@@ -402,6 +635,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openShieldSheet(platform: Platform) {
+        completeGuideTask(deferCelebration = true) { prefs.guideDoneShield = true }
         ShieldSheet.newInstance(platform.id).show(supportFragmentManager, "shield")
     }
 
@@ -411,6 +645,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun pinShortcut(platform: Platform) {
         if (platform.id in ShortcutHelper.pinnedPlatformIds(this)) {
+            completeGuideTask { prefs.guideDoneHome = true }
             refreshPinnedShortcuts()
             Toast.makeText(this, R.string.shortcut_already_added, Toast.LENGTH_SHORT).show()
             return
@@ -423,11 +658,50 @@ class MainActivity : AppCompatActivity() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         ).intentSender
         val requested = ShortcutHelper.pinPlatformShortcut(this, platform, callback)
+        if (requested) {
+            completeGuideTask(deferCelebration = true) { prefs.guideDoneHome = true }
+        }
         val messageRes = if (requested) R.string.shortcut_added else R.string.shortcut_unsupported
         Toast.makeText(this, messageRes, Toast.LENGTH_SHORT).show()
     }
 
     private fun dpToPx(dp: Float): Float = dp * resources.displayMetrics.density
+
+    private class HeaderPagerAdapter(
+        private val timerPage: View,
+        private val taskPage: View,
+    ) : RecyclerView.Adapter<HeaderPagerAdapter.PageHolder>() {
+
+        private var showTaskBoard = false
+
+        fun setShowTaskBoard(show: Boolean) {
+            if (showTaskBoard == show) return
+            showTaskBoard = show
+            if (show) {
+                notifyItemInserted(1)
+            } else {
+                notifyItemRemoved(1)
+            }
+        }
+
+        override fun getItemCount(): Int = if (showTaskBoard) 2 else 1
+
+        override fun getItemViewType(position: Int): Int = position
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
+            val view = if (viewType == 0) timerPage else taskPage
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            return PageHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: PageHolder, position: Int) = Unit
+
+        class PageHolder(view: View) : RecyclerView.ViewHolder(view)
+    }
 
     companion object {
         private const val PROGRESS_MAX = 10_000

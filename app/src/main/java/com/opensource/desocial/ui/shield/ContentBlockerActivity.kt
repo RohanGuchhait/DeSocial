@@ -1,18 +1,25 @@
 package com.opensource.desocial.ui.shield
 
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.shape.CornerFamily
+import com.google.android.material.shape.ShapeAppearanceModel
 import com.opensource.desocial.R
 import com.opensource.desocial.data.ContentBlockerStore
 import com.opensource.desocial.databinding.ActivityContentBlockerBinding
@@ -57,7 +64,9 @@ class ContentBlockerActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityContentBlockerBinding
     private lateinit var store: ContentBlockerStore
+    private lateinit var adapter: BlockedEntryAdapter
     private var activeTab = Tab.CHANNELS
+    private var searchQuery = ""
     private var activeToast: Toast? = null
     private val storeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         runOnUiThread { renderEntries() }
@@ -76,9 +85,25 @@ class ContentBlockerActivity : AppCompatActivity() {
         }
 
         store = ContentBlockerStore(this)
+        adapter = BlockedEntryAdapter(
+            dateFormat = dateFormat,
+            cornerRadiusPx = dpToPx(24).toFloat(),
+            onRemove = { item -> removeEntry(item) },
+        )
+        binding.recyclerEntries.layoutManager = LinearLayoutManager(this)
+        binding.recyclerEntries.adapter = adapter
+
         binding.btnBack.setOnClickListener { finish() }
         binding.btnClearAll.setOnClickListener { confirmClearActiveTab() }
         binding.btnAdd.setOnClickListener { submitEntry() }
+        binding.inputBlockEntry.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchQuery = s?.toString()?.trim().orEmpty()
+                renderEntries()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
         binding.inputBlockEntry.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 submitEntry()
@@ -105,7 +130,7 @@ class ContentBlockerActivity : AppCompatActivity() {
 
     private fun renderTabs() {
         val selectedBg = ContextCompat.getColor(this, R.color.accent)
-        val unselectedBg = ContextCompat.getColor(this, R.color.bg_screen)
+        val unselectedBg = Color.TRANSPARENT
         val selectedText = ContextCompat.getColor(this, R.color.on_accent)
         val unselectedText = ContextCompat.getColor(this, R.color.text_secondary)
         val inflater = LayoutInflater.from(this)
@@ -134,96 +159,137 @@ class ContentBlockerActivity : AppCompatActivity() {
         val raw = binding.inputBlockEntry.text?.toString().orEmpty().trim()
         if (raw.isEmpty()) return
 
+        val tokens = raw.split(Regex("\\s+"))
         when (activeTab) {
             Tab.CHANNELS -> {
-                if (store.addChannelFromInput(raw) == null) {
-                    showToast(getString(R.string.blocker_already_exists))
-                    return
+                if (tokens.size > 1) {
+                    promptMultipleEntries(
+                        count = tokens.size,
+                        onSeparate = { addChannels(tokens) },
+                        onSingle = { addChannels(listOf(raw)) },
+                    )
+                } else {
+                    addChannels(listOf(raw))
                 }
             }
             Tab.VIDEOS -> {
-                if (ContentBlockerStore.extractVideoId(raw) == null) {
+                val (validCount, addedCount) = store.addVideos(tokens)
+                if (validCount == 0) {
                     showToast(getString(R.string.blocker_invalid_video))
                     return
                 }
-                if (!store.addVideo(raw)) {
+                if (addedCount == 0) {
                     showToast(getString(R.string.blocker_already_exists))
                     return
                 }
+                finishSubmit()
             }
             Tab.TITLES -> {
-                if (!store.addTitleKeyword(raw)) {
-                    showToast(getString(R.string.blocker_already_exists))
-                    return
+                if (tokens.size > 1) {
+                    promptMultipleEntries(
+                        count = tokens.size,
+                        onSeparate = { addTitles(tokens) },
+                        onSingle = { addTitles(listOf(raw)) },
+                    )
+                } else {
+                    addTitles(listOf(raw))
                 }
             }
         }
+    }
 
+    private fun addChannels(entries: List<String>) {
+        if (store.addChannelsFromInput(entries) == 0) {
+            showToast(getString(R.string.blocker_already_exists))
+            return
+        }
+        finishSubmit()
+    }
+
+    private fun addTitles(entries: List<String>) {
+        if (store.addTitleKeywords(entries) == 0) {
+            showToast(getString(R.string.blocker_already_exists))
+            return
+        }
+        finishSubmit()
+    }
+
+    private fun finishSubmit() {
         binding.inputBlockEntry.text?.clear()
         renderEntries()
     }
 
-    private fun renderEntries() {
-        val container = binding.entriesContainer
-        container.removeAllViews()
-        val inflater = LayoutInflater.from(this)
+    private fun promptMultipleEntries(
+        count: Int,
+        onSeparate: () -> Unit,
+        onSingle: () -> Unit,
+    ) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.blocker_multi_title)
+            .setMessage(getString(R.string.blocker_multi_message, count))
+            .setNegativeButton(R.string.blocker_keep_as_one) { _, _ -> onSingle() }
+            .setPositiveButton(R.string.blocker_add_separately) { _, _ -> onSeparate() }
+            .show()
+    }
 
-        val rows: List<Triple<String, Long, () -> Unit>> = when (activeTab) {
-            Tab.CHANNELS -> store.getBlockedChannels().map { ch ->
-                Triple(ch.display, ch.addedAt) {
-                    store.removeChannel(ch.id)
-                    renderEntries()
-                }
+    private fun removeEntry(item: BlockedEntryRow) {
+        when (activeTab) {
+            Tab.CHANNELS -> store.removeChannel(item.id)
+            Tab.VIDEOS -> store.removeVideo(item.id)
+            Tab.TITLES -> store.removeTitleKeyword(item.id)
+        }
+        renderEntries()
+    }
+
+    private fun renderEntries() {
+        val query = searchQuery.lowercase()
+        val hasAnyStored: Boolean
+        val rows: List<BlockedEntryRow>
+        when (activeTab) {
+            Tab.CHANNELS -> {
+                val all = store.getBlockedChannels()
+                hasAnyStored = all.isNotEmpty()
+                rows = all
+                    .filter { ch ->
+                        query.isEmpty() ||
+                            ch.display.lowercase().contains(query) ||
+                            ch.handle.lowercase().contains(query) ||
+                            ch.name.lowercase().contains(query) ||
+                            ch.channelId.lowercase().contains(query)
+                    }
+                    .map { ch -> BlockedEntryRow(id = ch.id, primary = ch.display, addedAt = ch.addedAt) }
             }
-            Tab.VIDEOS -> store.getBlockedVideos().map { v ->
-                Triple(v.videoId, v.addedAt) {
-                    store.removeVideo(v.videoId)
-                    renderEntries()
-                }
+            Tab.VIDEOS -> {
+                val all = store.getBlockedVideos()
+                hasAnyStored = all.isNotEmpty()
+                rows = all
+                    .filter { v ->
+                        query.isEmpty() ||
+                            v.videoId.lowercase().contains(query) ||
+                            v.title.lowercase().contains(query)
+                    }
+                    .map { v -> BlockedEntryRow(id = v.videoId, primary = v.videoId, addedAt = v.addedAt) }
             }
-            Tab.TITLES -> store.getBlockedTitles().map { entry ->
-                Triple(entry.keyword, entry.addedAt) {
-                    store.removeTitleKeyword(entry.keyword)
-                    renderEntries()
-                }
+            Tab.TITLES -> {
+                val all = store.getBlockedTitles()
+                hasAnyStored = all.isNotEmpty()
+                rows = all
+                    .filter { entry -> query.isEmpty() || entry.keyword.lowercase().contains(query) }
+                    .map { entry -> BlockedEntryRow(id = entry.keyword, primary = entry.keyword, addedAt = entry.addedAt) }
             }
         }
 
         val hasItems = rows.isNotEmpty()
         binding.txtSectionLabel.setText(activeTab.sectionRes)
         binding.txtCountBadge.text = rows.size.toString()
-        binding.btnClearAll.visibility = if (hasItems) View.VISIBLE else View.GONE
-        binding.cardEntries.visibility = if (hasItems) View.VISIBLE else View.GONE
+        binding.btnClearAll.visibility = if (hasItems && query.isEmpty()) View.VISIBLE else View.GONE
+        binding.recyclerEntries.visibility = if (hasItems) View.VISIBLE else View.GONE
         binding.txtEmptyState.visibility = if (hasItems) View.GONE else View.VISIBLE
-        binding.txtEmptyState.setText(activeTab.emptyRes)
+        binding.txtEmptyState.setText(
+            if (hasAnyStored && query.isNotEmpty()) R.string.blocker_no_matches else activeTab.emptyRes,
+        )
 
-        rows.forEachIndexed { index, (primary, addedAt, onRemove) ->
-            if (index > 0) {
-                val divider = View(this).apply {
-                    setBackgroundColor(ContextCompat.getColor(context, R.color.divider))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        dpToPx(1),
-                    ).apply {
-                        marginStart = dpToPx(18)
-                        marginEnd = dpToPx(18)
-                    }
-                }
-                container.addView(divider)
-            }
-
-            val row = ItemBlockedEntryBinding.inflate(inflater, container, false)
-            row.imgEntryIcon.setImageResource(activeTab.iconRes)
-            row.txtEntryPrimary.text = primary
-            if (addedAt > 0L) {
-                row.txtEntrySecondary.text = getString(R.string.blocker_added_on, dateFormat.format(Date(addedAt)))
-                row.txtEntrySecondary.visibility = View.VISIBLE
-            } else {
-                row.txtEntrySecondary.visibility = View.GONE
-            }
-            row.btnRemove.setOnClickListener { onRemove() }
-            container.addView(row.root)
-        }
+        adapter.update(rows, activeTab.iconRes)
     }
 
     private fun confirmClearActiveTab() {
@@ -251,4 +317,71 @@ class ContentBlockerActivity : AppCompatActivity() {
     }
 
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
+
+    private data class BlockedEntryRow(
+        val id: String,
+        val primary: String,
+        val addedAt: Long,
+    )
+
+    private class BlockedEntryAdapter(
+        private val dateFormat: DateFormat,
+        private val cornerRadiusPx: Float,
+        private val onRemove: (BlockedEntryRow) -> Unit,
+    ) : RecyclerView.Adapter<BlockedEntryAdapter.Holder>() {
+
+        private var items: List<BlockedEntryRow> = emptyList()
+        private var iconRes: Int = R.drawable.ic_channel
+
+        private val shapeSingle = buildShape(cornerRadiusPx, cornerRadiusPx)
+        private val shapeTop = buildShape(cornerRadiusPx, 0f)
+        private val shapeMiddle = buildShape(0f, 0f)
+        private val shapeBottom = buildShape(0f, cornerRadiusPx)
+
+        fun update(newItems: List<BlockedEntryRow>, newIconRes: Int) {
+            items = newItems
+            iconRes = newIconRes
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val binding = ItemBlockedEntryBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            return Holder(binding)
+        }
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val item = items[position]
+            val binding = holder.binding
+            binding.imgEntryIcon.setImageResource(iconRes)
+            binding.txtEntryPrimary.text = item.primary
+            if (item.addedAt > 0L) {
+                binding.txtEntrySecondary.text = binding.root.context.getString(
+                    R.string.blocker_added_on,
+                    dateFormat.format(Date(item.addedAt)),
+                )
+                binding.txtEntrySecondary.visibility = View.VISIBLE
+            } else {
+                binding.txtEntrySecondary.visibility = View.GONE
+            }
+            binding.cardEntry.shapeAppearanceModel = when {
+                items.size == 1 -> shapeSingle
+                position == 0 -> shapeTop
+                position == items.lastIndex -> shapeBottom
+                else -> shapeMiddle
+            }
+            binding.btnRemove.setOnClickListener { onRemove(item) }
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        private fun buildShape(top: Float, bottom: Float): ShapeAppearanceModel =
+            ShapeAppearanceModel.builder()
+                .setTopLeftCorner(CornerFamily.ROUNDED, top)
+                .setTopRightCorner(CornerFamily.ROUNDED, top)
+                .setBottomLeftCorner(CornerFamily.ROUNDED, bottom)
+                .setBottomRightCorner(CornerFamily.ROUNDED, bottom)
+                .build()
+
+        class Holder(val binding: ItemBlockedEntryBinding) : RecyclerView.ViewHolder(binding.root)
+    }
 }

@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -17,9 +16,14 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.toColorInt
 import androidx.core.widget.ImageViewCompat
+import kotlin.math.roundToInt
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.shape.CornerFamily
+import com.google.android.material.shape.ShapeAppearanceModel
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.FaviconCache
@@ -39,6 +43,7 @@ class ShieldSheet : BottomSheetDialogFragment() {
 
     private lateinit var prefs: AppPrefs
     private var activePopup: PopupWindow? = null
+    private var scrollHintVisible = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -77,6 +82,50 @@ class ShieldSheet : BottomSheetDialogFragment() {
         }
 
         renderSections(ShieldFilters.sectionsFor(platformId))
+        setupScrollHint()
+    }
+
+    private fun setupScrollHint() {
+        binding.btnScrollMore.setOnClickListener {
+            val step = (binding.scrollShield.height * 0.7f).toInt().coerceAtLeast(dpToPx(200))
+            binding.scrollShield.smoothScrollBy(0, step)
+        }
+        binding.scrollShield.setOnScrollChangeListener { _, _, _, _, _ ->
+            updateScrollHint(animate = true)
+        }
+        binding.scrollShield.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            binding.scrollShield.post {
+                if (_binding != null) updateScrollHint(animate = false)
+            }
+        }
+    }
+
+    private fun updateScrollHint(animate: Boolean) {
+        val shouldShow = binding.scrollShield.canScrollVertically(1)
+        val btn = binding.btnScrollMore
+        if (shouldShow == scrollHintVisible &&
+            btn.visibility == (if (shouldShow) View.VISIBLE else View.GONE)
+        ) {
+            return
+        }
+        scrollHintVisible = shouldShow
+        btn.animate().cancel()
+        if (!animate) {
+            btn.alpha = if (shouldShow) 1f else 0f
+            btn.visibility = if (shouldShow) View.VISIBLE else View.GONE
+            return
+        }
+        if (shouldShow) {
+            if (btn.visibility != View.VISIBLE) {
+                btn.alpha = 0f
+                btn.visibility = View.VISIBLE
+            }
+            btn.animate().alpha(1f).setDuration(150L).start()
+        } else {
+            btn.animate().alpha(0f).setDuration(150L).withEndAction {
+                if (!scrollHintVisible) btn.visibility = View.GONE
+            }.start()
+        }
     }
 
     private fun bindSimpleShieldIcon(platformId: String) {
@@ -87,9 +136,9 @@ class ShieldSheet : BottomSheetDialogFragment() {
         }
         binding.imgPlatformLogo.setImageResource(R.drawable.ic_shield)
         val tintColor = when (platformId) {
-            "youtube" -> Color.parseColor("#FF2E3A")
-            "reddit" -> Color.parseColor("#FF4500")
-            "twitter" -> Color.parseColor("#1D9BF0")
+            "youtube" -> "#FF2E3A".toColorInt()
+            "reddit" -> "#FF4500".toColorInt()
+            "twitter" -> "#1D9BF0".toColorInt()
             else -> ContextCompat.getColor(requireContext(), R.color.text_primary)
         }
         ImageViewCompat.setImageTintList(binding.imgPlatformLogo, ColorStateList.valueOf(tintColor))
@@ -99,6 +148,8 @@ class ShieldSheet : BottomSheetDialogFragment() {
         val container = binding.sectionsContainer
         container.removeAllViews()
         val inflater = LayoutInflater.from(requireContext())
+        val outerRadius = dpToPx(24).toFloat()
+        val innerRadius = dpToPx(6).toFloat()
 
         sections.forEachIndexed { sectionIndex, section ->
             if (section.titleRes != null) {
@@ -113,58 +164,35 @@ class ShieldSheet : BottomSheetDialogFragment() {
                     ).apply {
                         topMargin = if (sectionIndex == 0) 0 else dpToPx(22)
                         bottomMargin = dpToPx(10)
-                        marginStart = dpToPx(18)
-                        marginEnd = dpToPx(18)
+                        marginStart = dpToPx(4)
+                        marginEnd = dpToPx(4)
                     }
                 }
                 container.addView(header)
             }
 
-            val card = MaterialCardView(requireContext()).apply {
-                setCardBackgroundColor(ContextCompat.getColor(context, R.color.surface_tonal))
-                radius = dpToPx(22).toFloat()
-                cardElevation = 0f
-                strokeWidth = 0
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    if (section.titleRes == null && sectionIndex > 0) {
-                        topMargin = dpToPx(16)
-                    }
-                }
-            }
-
-            val listLayout = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-            }
-
             section.filters.forEachIndexed { index, filter ->
-                if (index > 0) {
-                    val divider = View(requireContext()).apply {
-                        setBackgroundColor(ContextCompat.getColor(context, R.color.divider))
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            dpToPx(1),
-                        ).apply {
-                            marginStart = dpToPx(18)
-                            marginEnd = dpToPx(18)
-                        }
-                    }
-                    listLayout.addView(divider)
+                val row = ItemShieldFilterBinding.inflate(inflater, container, false)
+                val top = if (index == 0) outerRadius else innerRadius
+                val bottom = if (index == section.filters.lastIndex) outerRadius else innerRadius
+                row.root.shapeAppearanceModel = ShapeAppearanceModel.builder()
+                    .setTopLeftCorner(CornerFamily.ROUNDED, top)
+                    .setTopRightCorner(CornerFamily.ROUNDED, top)
+                    .setBottomLeftCorner(CornerFamily.ROUNDED, bottom)
+                    .setBottomRightCorner(CornerFamily.ROUNDED, bottom)
+                    .build()
+
+                val params = row.root.layoutParams as LinearLayout.LayoutParams
+                params.topMargin = when {
+                    index > 0 -> dpToPx(3)
+                    section.titleRes == null && sectionIndex > 0 -> dpToPx(16)
+                    else -> 0
                 }
+                row.root.layoutParams = params
 
-                val row = ItemShieldFilterBinding.inflate(inflater, listLayout, false)
                 bindFilterRow(row, filter)
-                listLayout.addView(row.root)
+                container.addView(row.root)
             }
-
-            card.addView(listLayout)
-            container.addView(card)
         }
     }
 
@@ -259,8 +287,8 @@ class ShieldSheet : BottomSheetDialogFragment() {
         }
 
         val card = MaterialCardView(context).apply {
-            setCardBackgroundColor(ContextCompat.getColor(context, R.color.bg_screen))
-            radius = dpToPx(12).toFloat()
+            setCardBackgroundColor(ContextCompat.getColor(context, R.color.bg_sheet))
+            radius = dpToPx(16).toFloat()
             cardElevation = dpToPx(6).toFloat()
             strokeWidth = 0
             layoutParams = ViewGroup.LayoutParams(popupWidth, popupHeight)
@@ -304,7 +332,7 @@ class ShieldSheet : BottomSheetDialogFragment() {
 
         val popup = PopupWindow(card, popupWidth, popupHeight, true).apply {
             isOutsideTouchable = true
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
             elevation = dpToPx(6).toFloat()
         }
 
@@ -322,7 +350,7 @@ class ShieldSheet : BottomSheetDialogFragment() {
         }
 
         fun stepBy(delta: Float) {
-            val stepped = (Math.round((currentSpeed + delta) * 4f) / 4f)
+            val stepped = (((currentSpeed + delta) * 4f).roundToInt() / 4f)
                 .coerceIn(ShieldFilters.MIN_VIDEO_SPEED, ShieldFilters.MAX_VIDEO_SPEED)
             if (stepped == currentSpeed) return
             currentSpeed = stepped

@@ -3,6 +3,7 @@
     <color name="bg_screen">#0A0A0C</color>
     <color name="bg_sheet">#1C1C21</color>
     <color name="surface_card">#1C1C21</color>
+    <color name="surface_pill">#101014</color>
     <color name="surface_tonal">#2C2C33</color>
     <color name="divider">#3E3E48</color>
     <color name="accent">#F4F4F5</color>

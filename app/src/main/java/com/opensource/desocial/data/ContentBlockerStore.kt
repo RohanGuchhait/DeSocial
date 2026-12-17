@@ -2,6 +2,7 @@ package com.opensource.desocial.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -86,6 +87,52 @@ class ContentBlockerStore(context: Context) {
     }
 
     fun addChannelFromInput(rawInput: String): BlockedChannel? {
+        val entry = parseChannelFromInput(rawInput) ?: return null
+        return if (addChannel(entry)) entry else null
+    }
+
+    fun addChannelsFromInput(rawInputs: List<String>): Int {
+        if (rawInputs.isEmpty()) return 0
+        val current = getBlockedChannels().toMutableList()
+        val ids = HashSet<String>(current.size * 2)
+        val channelIds = HashSet<String>(current.size * 2)
+        val handles = HashSet<String>(current.size * 2)
+        val displays = HashSet<String>(current.size * 2)
+        for (item in current) {
+            ids.add(item.id.lowercase())
+            if (item.channelId.isNotEmpty()) channelIds.add(item.channelId.lowercase())
+            if (item.handle.isNotEmpty()) handles.add(item.handle.lowercase())
+            if (item.display.isNotEmpty()) displays.add(item.display.lowercase())
+        }
+
+        val toAdd = ArrayList<BlockedChannel>()
+        for (raw in rawInputs) {
+            val entry = parseChannelFromInput(raw) ?: continue
+            val key = entry.id.lowercase()
+            val cidKey = entry.channelId.lowercase()
+            val handleKey = entry.handle.lowercase()
+            val displayKey = entry.display.lowercase()
+
+            val exists = key in ids ||
+                (cidKey.isNotEmpty() && cidKey in channelIds) ||
+                (handleKey.isNotEmpty() && handleKey in handles) ||
+                (displayKey.isNotEmpty() && displayKey in displays)
+            if (exists) continue
+
+            ids.add(key)
+            if (cidKey.isNotEmpty()) channelIds.add(cidKey)
+            if (handleKey.isNotEmpty()) handles.add(handleKey)
+            if (displayKey.isNotEmpty()) displays.add(displayKey)
+            toAdd.add(entry)
+        }
+
+        if (toAdd.isEmpty()) return 0
+        current.addAll(0, toAdd.asReversed())
+        saveChannels(current)
+        return toAdd.size
+    }
+
+    private fun parseChannelFromInput(rawInput: String): BlockedChannel? {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return null
 
@@ -113,14 +160,13 @@ class ContentBlockerStore(context: Context) {
             else -> name
         }
         val primaryId = channelId.ifEmpty { display.lowercase() }
-        val entry = BlockedChannel(
+        return BlockedChannel(
             id = primaryId,
             display = display,
             channelId = channelId,
             handle = handle,
             name = name,
         )
-        return if (addChannel(entry)) entry else null
     }
 
     fun removeChannel(id: String) {
@@ -129,7 +175,7 @@ class ContentBlockerStore(context: Context) {
     }
 
     fun clearChannels() {
-        prefs.edit().remove(KEY_BLOCKED_CHANNELS).apply()
+        prefs.edit { remove(KEY_BLOCKED_CHANNELS) }
     }
 
     fun getBlockedVideos(): List<BlockedVideo> {
@@ -164,13 +210,33 @@ class ContentBlockerStore(context: Context) {
         return true
     }
 
+    fun addVideos(rawInputs: List<String>): Pair<Int, Int> {
+        if (rawInputs.isEmpty()) return 0 to 0
+        val current = getBlockedVideos().toMutableList()
+        val existing = current.mapTo(HashSet(current.size * 2)) { it.videoId }
+        val toAdd = ArrayList<BlockedVideo>()
+        var validCount = 0
+        for (raw in rawInputs) {
+            val id = extractVideoId(raw) ?: continue
+            validCount++
+            if (existing.add(id)) {
+                toAdd.add(BlockedVideo(videoId = id))
+            }
+        }
+        if (toAdd.isNotEmpty()) {
+            current.addAll(0, toAdd.asReversed())
+            saveVideos(current)
+        }
+        return validCount to toAdd.size
+    }
+
     fun removeVideo(videoId: String) {
         val updated = getBlockedVideos().filterNot { it.videoId == videoId }
         saveVideos(updated)
     }
 
     fun clearVideos() {
-        prefs.edit().remove(KEY_BLOCKED_VIDEOS).apply()
+        prefs.edit { remove(KEY_BLOCKED_VIDEOS) }
     }
 
     fun getBlockedTitles(): List<BlockedTitle> {
@@ -208,40 +274,58 @@ class ContentBlockerStore(context: Context) {
         return true
     }
 
+    fun addTitleKeywords(rawKeywords: List<String>): Int {
+        if (rawKeywords.isEmpty()) return 0
+        val current = getBlockedTitles().toMutableList()
+        val existing = current.mapTo(HashSet(current.size * 2)) { it.keyword.lowercase() }
+        val toAdd = ArrayList<BlockedTitle>()
+        for (raw in rawKeywords) {
+            val keyword = raw.trim()
+            if (keyword.isEmpty()) continue
+            if (existing.add(keyword.lowercase())) {
+                toAdd.add(BlockedTitle(keyword = keyword))
+            }
+        }
+        if (toAdd.isEmpty()) return 0
+        current.addAll(0, toAdd.asReversed())
+        saveTitles(current)
+        return toAdd.size
+    }
+
     fun removeTitleKeyword(keyword: String) {
         val updated = getBlockedTitles().filterNot { it.keyword.equals(keyword, ignoreCase = true) }
         saveTitles(updated)
     }
 
     fun clearTitles() {
-        prefs.edit().remove(KEY_BLOCKED_TITLES).apply()
+        prefs.edit { remove(KEY_BLOCKED_TITLES) }
     }
 
     fun buildConfigJson(enabled: Boolean): String {
         val channels = JSONArray()
-        for (ch in getBlockedChannels()) {
+        for ((id, display, channelId, handle, name) in getBlockedChannels()) {
             channels.put(
                 JSONObject().apply {
-                    put("id", ch.id)
-                    put("display", ch.display)
-                    put("channelId", ch.channelId)
-                    put("handle", ch.handle)
-                    put("name", ch.name)
+                    put("id", id)
+                    put("display", display)
+                    put("channelId", channelId)
+                    put("handle", handle)
+                    put("name", name)
                 },
             )
         }
         val videos = JSONArray()
-        for (v in getBlockedVideos()) {
+        for ((videoId, title) in getBlockedVideos()) {
             videos.put(
                 JSONObject().apply {
-                    put("videoId", v.videoId)
-                    put("title", v.title)
+                    put("videoId", videoId)
+                    put("title", title)
                 },
             )
         }
         val titles = JSONArray()
-        for (entry in getBlockedTitles()) {
-            titles.put(entry.keyword)
+        for ((keyword) in getBlockedTitles()) {
+            titles.put(keyword)
         }
         return JSONObject().apply {
             put("enabled", enabled)
@@ -253,46 +337,46 @@ class ContentBlockerStore(context: Context) {
 
     private fun saveChannels(list: List<BlockedChannel>) {
         val arr = JSONArray()
-        for (item in list) {
+        for ((id, display, channelId, handle, name, addedAt) in list) {
             arr.put(
                 JSONObject().apply {
-                    put("id", item.id)
-                    put("display", item.display)
-                    put("channelId", item.channelId)
-                    put("handle", item.handle)
-                    put("name", item.name)
-                    put("addedAt", item.addedAt)
+                    put("id", id)
+                    put("display", display)
+                    put("channelId", channelId)
+                    put("handle", handle)
+                    put("name", name)
+                    put("addedAt", addedAt)
                 },
             )
         }
-        prefs.edit().putString(KEY_BLOCKED_CHANNELS, arr.toString()).apply()
+        prefs.edit { putString(KEY_BLOCKED_CHANNELS, arr.toString()) }
     }
 
     private fun saveVideos(list: List<BlockedVideo>) {
         val arr = JSONArray()
-        for (item in list) {
+        for ((videoId, title, addedAt) in list) {
             arr.put(
                 JSONObject().apply {
-                    put("videoId", item.videoId)
-                    put("title", item.title)
-                    put("addedAt", item.addedAt)
+                    put("videoId", videoId)
+                    put("title", title)
+                    put("addedAt", addedAt)
                 },
             )
         }
-        prefs.edit().putString(KEY_BLOCKED_VIDEOS, arr.toString()).apply()
+        prefs.edit { putString(KEY_BLOCKED_VIDEOS, arr.toString()) }
     }
 
     private fun saveTitles(list: List<BlockedTitle>) {
         val arr = JSONArray()
-        for (item in list) {
+        for ((keyword, addedAt) in list) {
             arr.put(
                 JSONObject().apply {
-                    put("keyword", item.keyword)
-                    put("addedAt", item.addedAt)
+                    put("keyword", keyword)
+                    put("addedAt", addedAt)
                 },
             )
         }
-        prefs.edit().putString(KEY_BLOCKED_TITLES, arr.toString()).apply()
+        prefs.edit { putString(KEY_BLOCKED_TITLES, arr.toString()) }
     }
 
     companion object {

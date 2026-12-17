@@ -35,6 +35,7 @@ object FilterSync {
 
     private const val PREFS_NAME = "desocial_filter_sync"
     private const val KEY_LAST_SYNCED_MS = "last_synced_ms"
+    private const val KEY_AUTO_SYNC_PAUSED_UNTIL_MS = "auto_sync_paused_until_ms"
     private const val KEY_CACHED_VERSION_CODE = "cached_version_code"
     private const val KEY_ETAG_PREFIX = "etag_"
     private const val CACHE_DIR_NAME = "filters_cache"
@@ -78,19 +79,44 @@ object FilterSync {
         listeners.remove(listener)
     }
 
+    fun isSyncDisabled(context: Context): Boolean {
+        val appPrefs = AppPrefs(context)
+        return appPrefs.developerMode && appPrefs.clearSync
+    }
+
     fun syncOnAppOpen(context: Context) {
-        if (isSyncRunning) return
-        val lastSynced = syncPrefs(context).getLong(KEY_LAST_SYNCED_MS, 0L)
-        if (System.currentTimeMillis() - lastSynced < AUTO_SYNC_COOLDOWN_MS) return
+        if (isSyncRunning || isSyncDisabled(context)) return
+        val prefs = syncPrefs(context)
+        val now = System.currentTimeMillis()
+        if (now < prefs.getLong(KEY_AUTO_SYNC_PAUSED_UNTIL_MS, 0L)) return
+        val lastSynced = prefs.getLong(KEY_LAST_SYNCED_MS, 0L)
+        if (now - lastSynced < AUTO_SYNC_COOLDOWN_MS) return
         startSync(context.applicationContext, manual = false)
     }
 
     fun syncNow(context: Context) {
-        if (isSyncRunning) return
+        if (isSyncRunning || isSyncDisabled(context)) return
+        syncPrefs(context).edit { remove(KEY_AUTO_SYNC_PAUSED_UNTIL_MS) }
         startSync(context.applicationContext, manual = true)
     }
 
+    fun clearSync(context: Context) {
+        val appContext = context.applicationContext
+        File(appContext.filesDir, CACHE_DIR_NAME).deleteRecursively()
+        syncPrefs(appContext).edit {
+            clear()
+            putInt(KEY_CACHED_VERSION_CODE, BuildConfig.VERSION_CODE)
+        }
+        cacheVersionChecked = true
+        lastSyncWasManual = false
+        currentStatus = FilterSyncStatus.IDLE
+        notifyListeners(appContext)
+    }
+
     fun readCss(context: Context, assetPath: String): String {
+        if (isSyncDisabled(context)) {
+            return readBundledAsset(context, assetPath)
+        }
         ensureCacheMatchesAppVersion(context)
         val cached = cacheFile(context, assetPath)
         if (cached.isFile) {

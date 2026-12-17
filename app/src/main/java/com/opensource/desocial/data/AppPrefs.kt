@@ -110,11 +110,79 @@ class AppPrefs(context: Context) {
             prefs.edit { putBoolean(KEY_SIMPLE_VIEW, value) }
         }
 
+    var clearSync: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_SYNC, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_CLEAR_SYNC, value) }
+        }
+
     var hideOpenInAppPrompts: Boolean
         get() = prefs.getBoolean(KEY_HIDE_OPEN_IN_APP_PROMPTS, true)
         set(value) {
             prefs.edit { putBoolean(KEY_HIDE_OPEN_IN_APP_PROMPTS, value) }
         }
+
+    var guideDoneManage: Boolean
+        get() = prefs.getBoolean(KEY_GUIDE_DONE_MANAGE, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_GUIDE_DONE_MANAGE, value) }
+        }
+
+    var guideDoneShield: Boolean
+        get() = prefs.getBoolean(KEY_GUIDE_DONE_SHIELD, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_GUIDE_DONE_SHIELD, value) }
+        }
+
+    var guideDoneHome: Boolean
+        get() = prefs.getBoolean(KEY_GUIDE_DONE_HOME, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_GUIDE_DONE_HOME, value) }
+        }
+
+    var guideAutoSwiped: Boolean
+        get() = prefs.getBoolean(KEY_GUIDE_AUTO_SWIPED, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_GUIDE_AUTO_SWIPED, value) }
+        }
+
+    fun isQuickGuideCompleted(): Boolean =
+        guideDoneManage && guideDoneShield && guideDoneHome
+
+    fun resetQuickGuide() {
+        prefs.edit {
+            putBoolean(KEY_GUIDE_DONE_MANAGE, false)
+            putBoolean(KEY_GUIDE_DONE_SHIELD, false)
+            putBoolean(KEY_GUIDE_DONE_HOME, false)
+            putBoolean(KEY_GUIDE_AUTO_SWIPED, false)
+            remove(KEY_GUIDE_FIRST_SHOWN_MS)
+        }
+    }
+
+    fun dismissQuickGuide() {
+        prefs.edit {
+            putBoolean(KEY_GUIDE_DONE_MANAGE, true)
+            putBoolean(KEY_GUIDE_DONE_SHIELD, true)
+            putBoolean(KEY_GUIDE_DONE_HOME, true)
+        }
+    }
+
+    fun isQuickGuideActive(): Boolean {
+        if (isQuickGuideCompleted()) return false
+        val firstShown = prefs.getLong(KEY_GUIDE_FIRST_SHOWN_MS, 0L)
+        return firstShown == 0L || (System.currentTimeMillis() - firstShown) < GUIDE_DURATION_MS
+    }
+
+    fun shouldShowQuickGuide(): Boolean {
+        if (isQuickGuideCompleted()) return false
+        val now = System.currentTimeMillis()
+        val firstShown = prefs.getLong(KEY_GUIDE_FIRST_SHOWN_MS, 0L)
+        if (firstShown == 0L) {
+            prefs.edit { putLong(KEY_GUIDE_FIRST_SHOWN_MS, now) }
+            return true
+        }
+        return (now - firstShown) < GUIDE_DURATION_MS
+    }
 
     val visitedOtherHosts: Set<String>
         get() = prefs.getStringSet(KEY_VISITED_OTHER_HOSTS, emptySet())?.toSet() ?: emptySet()
@@ -141,12 +209,16 @@ class AppPrefs(context: Context) {
         get() = prefs.getInt(KEY_TIMER_LIMIT, DEFAULT_LIMIT_SECONDS)
 
     fun updateTimerLimitSeconds(newLimitSeconds: Int) {
-        if (isInCooldown()) return
+        val nowMs = trustedNowMs()
+        if (isInCooldown(nowMs)) return
+        syncAutoRecovery(nowMs)
         val currentRemaining = remainingSeconds
         val clamped = minOf(currentRemaining, newLimitSeconds)
         prefs.edit {
             putInt(KEY_TIMER_LIMIT, newLimitSeconds)
             putInt(KEY_REMAINING_SECONDS, clamped)
+            putLong(KEY_LAST_RECOVERY_MS, nowMs)
+            putLong(KEY_RECOVERY_REMAINDER_MS, 0L)
         }
     }
 
@@ -210,6 +282,7 @@ class AppPrefs(context: Context) {
 
     fun setPauseMode(mode: PauseMode, nowMs: Long = trustedNowMs()): Boolean {
         if (isInCooldown(nowMs)) return false
+        syncAutoRecovery(nowMs)
         if (mode == PauseMode.ON) {
             prefs.edit {
                 putLong(KEY_PAUSE_END_MS, 0L)
@@ -231,11 +304,11 @@ class AppPrefs(context: Context) {
 
     fun syncPause(nowMs: Long = trustedNowMs()): Boolean {
         val endMs = pauseEndAtMs
-        if (endMs <= 0L || nowMs < endMs) return false
+        if (endMs !in 1L..nowMs) return false
         prefs.edit {
             putLong(KEY_PAUSE_END_MS, 0L)
             putString(KEY_PAUSE_MODE, PauseMode.ON.key)
-            putLong(KEY_LAST_RECOVERY_MS, nowMs)
+            putLong(KEY_LAST_RECOVERY_MS, endMs)
             putLong(KEY_RECOVERY_REMAINDER_MS, 0L)
         }
         return true
@@ -244,7 +317,7 @@ class AppPrefs(context: Context) {
     // Checks if an active cooldown has finished and applies the post-cooldown recovery time.
     fun syncCooldown(nowMs: Long = trustedNowMs()): Boolean {
         val endMs = cooldownEndAtMs
-        if (endMs <= 0L || nowMs < endMs) return false
+        if (endMs !in 1L..nowMs) return false
         prefs.edit {
             putLong(KEY_COOLDOWN_END_MS, 0L)
             putInt(KEY_REMAINING_SECONDS, recoverySeconds)
@@ -278,7 +351,7 @@ class AppPrefs(context: Context) {
         }
 
         val lastRecoveryMs = prefs.getLong(KEY_LAST_RECOVERY_MS, 0L)
-        if (lastRecoveryMs <= 0L || nowMs <= lastRecoveryMs) {
+        if (lastRecoveryMs !in 1L..<nowMs) {
             prefs.edit { putLong(KEY_LAST_RECOVERY_MS, nowMs) }
             return false
         }
@@ -398,6 +471,7 @@ class AppPrefs(context: Context) {
         private const val KEY_EXCLUDE_YOUTUBE = "exclude_youtube"
         private const val KEY_DEVELOPER_MODE = "developer_mode"
         private const val KEY_SIMPLE_VIEW = "simple_view"
+        private const val KEY_CLEAR_SYNC = "clear_sync"
         private const val KEY_HIDE_OPEN_IN_APP_PROMPTS = "hide_open_in_app_prompts"
         private const val KEY_VISITED_OTHER_HOSTS = "visited_other_hosts"
         private const val KEY_TIMER_LIMIT = "timer_limit_seconds"
@@ -411,6 +485,13 @@ class AppPrefs(context: Context) {
         private const val KEY_SHIELD_ENABLED_PREFIX = "shield_enabled_"
         private const val KEY_SHIELD_ADVANCE_PREFIX = "shield_advance_"
         private const val KEY_SHIELD_SPEED_PREFIX = "shield_speed_"
+        private const val KEY_GUIDE_FIRST_SHOWN_MS = "guide_first_shown_ms"
+        private const val KEY_GUIDE_DONE_MANAGE = "guide_done_manage"
+        private const val KEY_GUIDE_DONE_SHIELD = "guide_done_shield"
+        private const val KEY_GUIDE_DONE_HOME = "guide_done_home"
+        private const val KEY_GUIDE_AUTO_SWIPED = "guide_auto_swiped"
+
+        private const val GUIDE_DURATION_MS = 24L * 60 * 60 * 1000
 
         const val TEST_LIMIT_SECONDS = 10
         const val DEFAULT_LIMIT_SECONDS = 60 * 60
@@ -422,8 +503,6 @@ class AppPrefs(context: Context) {
         private const val NORMAL_RECOVERY_SECONDS = 30 * 60
         private const val AUTO_RECOVERY_INTERVAL_MS = 3_000L
         private const val DEDUP_WINDOW_MS = 850L
-
-        val TIMER_OPTIONS_SECONDS = listOf(10, 30 * 60, 60 * 60, 120 * 60, 180 * 60)
 
         private val activeWebApps = mutableMapOf<Int, Boolean>()
         private val tickLock = Any()

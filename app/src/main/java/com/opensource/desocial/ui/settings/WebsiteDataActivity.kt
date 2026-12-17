@@ -11,7 +11,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
@@ -28,7 +27,6 @@ class WebsiteDataActivity : AppCompatActivity() {
     private lateinit var prefs: AppPrefs
     private var otherHosts: List<String> = emptyList()
     private var currentQuery: String = ""
-    private var isSearchVisible = false
     private var activeToast: Toast? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,7 +42,6 @@ class WebsiteDataActivity : AppCompatActivity() {
 
         prefs = AppPrefs(this)
         binding.btnBack.setOnClickListener { finish() }
-        binding.btnSearch.setOnClickListener { toggleSearch() }
         binding.btnDeleteAll.setOnClickListener { confirmClearAllData() }
 
         binding.inputSearch.addTextChangedListener(object : TextWatcher {
@@ -65,23 +62,6 @@ class WebsiteDataActivity : AppCompatActivity() {
                 otherHosts = hosts
                 renderWebsites()
             }
-        }
-    }
-
-    private fun toggleSearch() {
-        isSearchVisible = !isSearchVisible
-        if (isSearchVisible) {
-            binding.searchBarCard.visibility = View.VISIBLE
-            binding.imgSearchIcon.setImageResource(R.drawable.ic_close)
-            binding.inputSearch.requestFocus()
-            WindowInsetsControllerCompat(window, binding.inputSearch)
-                .show(WindowInsetsCompat.Type.ime())
-        } else {
-            binding.inputSearch.text?.clear()
-            binding.searchBarCard.visibility = View.GONE
-            binding.imgSearchIcon.setImageResource(R.drawable.ic_search)
-            WindowInsetsControllerCompat(window, binding.inputSearch)
-                .hide(WindowInsetsCompat.Type.ime())
         }
     }
 
@@ -155,7 +135,7 @@ class WebsiteDataActivity : AppCompatActivity() {
     private fun confirmClearPlatformData(platform: Platform) {
         showDeleteDialog(
             title = getString(R.string.clear_platform_data_title, platform.name),
-            message = getString(R.string.clear_platform_data_message, platform.name),
+            message = getString(R.string.clear_platform_data_message),
         ) {
             WebDataCleaner.clearPlatformData(platform) {
                 if (!isDestroyed) {
@@ -168,7 +148,7 @@ class WebsiteDataActivity : AppCompatActivity() {
     private fun confirmClearOtherHost(host: String) {
         showDeleteDialog(
             title = getString(R.string.clear_platform_data_title, host),
-            message = getString(R.string.clear_platform_data_message, host),
+            message = getString(R.string.clear_platform_data_message),
         ) {
             WebDataCleaner.clearHostData(host, prefs) {
                 if (!isDestroyed) {

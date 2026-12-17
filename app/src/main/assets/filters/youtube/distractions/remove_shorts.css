@@ -18,7 +18,7 @@ grid-shelf-view-model.item.ytGridShelfViewModelHost {
     display: none !important;
 }
 
-/* Bottom Bar */
+/* Bottom Bar Late*/
 ytm-pivot-bar-item-renderer:has(.pivot-shorts) {
     display: none !important;
 }
@@ -27,7 +27,6 @@ ytm-pivot-bar-item-renderer:has(.pivot-shorts) {
 ytm-pivot-bar-renderer:has(.pivot-bar-item-tab) ytm-pivot-bar-item-renderer:nth-child(2) {
     display: none !important;
 }
-
 
 /* Home */
 .ytGridShelfViewModelHost {

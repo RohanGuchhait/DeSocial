@@ -2,6 +2,7 @@ package com.opensource.desocial.model
 
 import androidx.annotation.StringRes
 import com.opensource.desocial.R
+import kotlin.math.roundToInt
 
 data class ShieldFilter(
     val id: String,
@@ -32,7 +33,7 @@ object ShieldFilters {
     fun videoSpeedFilterId(platformId: String): String = "${platformId}_video_speed_controller"
 
     fun formatSpeed(speed: Float): String {
-        val quarterSteps = Math.round(speed * 4f)
+        val quarterSteps = (speed * 4f).roundToInt()
         return when (quarterSteps % 4) {
             0 -> "${quarterSteps / 4}x"
             2 -> "${quarterSteps / 4}.5x"
@@ -242,10 +243,10 @@ object ShieldFilters {
     fun allCssAssets(): List<String> {
         val paths = LinkedHashSet<String>()
         for ((platformId, sections) in byPlatform) {
-            for (section in sections) {
-                for (filter in section.filters) {
-                    filter.cssAsset?.let(paths::add)
-                    filter.advanceCssAsset?.let(paths::add)
+            for ((_, filters) in sections) {
+                for ((_, _, _, cssAsset, advanceCssAsset) in filters) {
+                    cssAsset?.let(paths::add)
+                    advanceCssAsset?.let(paths::add)
                 }
             }
             paths.add("filters/open_app_prompts/$platformId.css")

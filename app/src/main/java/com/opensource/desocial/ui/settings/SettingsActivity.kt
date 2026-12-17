@@ -8,30 +8,25 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.transition.AutoTransition
-import android.transition.TransitionManager
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.shape.CornerFamily
+import com.google.android.material.shape.ShapeAppearanceModel
 import com.opensource.desocial.AppLinks
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.FilterSync
 import com.opensource.desocial.data.FilterSyncState
 import com.opensource.desocial.data.FilterSyncStatus
-import com.opensource.desocial.data.PauseMode
 import com.opensource.desocial.data.WebsiteThemeMode
 import com.opensource.desocial.databinding.ActivitySettingsBinding
-import com.opensource.desocial.databinding.ItemSettingSegmentBinding
 import com.opensource.desocial.util.AdConsent
-import com.opensource.desocial.util.formatPauseDuration
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -48,15 +43,15 @@ class SettingsActivity : AppCompatActivity() {
     }
     private val statusRefresh = object : Runnable {
         override fun run() {
-            renderSmartTimerSection()
-            if (prefs.isInCooldown() || prefs.isTimerPaused()) {
+            renderTestTimerState()
+            if (prefs.isInCooldown()) {
                 handler.postDelayed(this, 1000L)
             }
         }
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (!AppPrefs.isTimerStateKey(key)) return@OnSharedPreferenceChangeListener
-        renderSmartTimerSection()
+        renderTestTimerState()
         scheduleStatusRefreshIfNeeded()
     }
 
@@ -64,19 +59,6 @@ class SettingsActivity : AppCompatActivity() {
         WebsiteThemeMode.DARK to R.string.theme_dark,
         WebsiteThemeMode.LIGHT to R.string.theme_light,
         WebsiteThemeMode.SYSTEM to R.string.theme_system
-    )
-
-    private val baseTimerOptions = listOf(
-        30 * 60 to R.string.timer_30m,
-        60 * 60 to R.string.timer_60m,
-        120 * 60 to R.string.timer_120m,
-        180 * 60 to R.string.timer_180m
-    )
-
-    private val pauseOptions = listOf(
-        PauseMode.ON to R.string.pause_option_on,
-        PauseMode.PAUSE_24H to R.string.pause_option_24h,
-        PauseMode.PAUSE_7D to R.string.pause_option_7d
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,39 +75,19 @@ class SettingsActivity : AppCompatActivity() {
         prefs = AppPrefs(this)
         binding.btnBack.setOnClickListener { finish() }
 
-        binding.rowExcludeYouTube.setOnClickListener {
-            if (prefs.isInCooldown()) {
-                showCooldownLockedToast()
-                return@setOnClickListener
-            }
-            binding.switchExcludeYouTube.toggle()
-        }
-
-        binding.switchExcludeYouTube.setOnCheckedChangeListener { _, isChecked ->
-            if (updatingSwitch) return@setOnCheckedChangeListener
-            if (prefs.isInCooldown()) {
-                updatingSwitch = true
-                binding.switchExcludeYouTube.isChecked = prefs.excludeYouTube
-                updatingSwitch = false
-                showCooldownLockedToast()
-                return@setOnCheckedChangeListener
-            }
-            prefs.excludeYouTube = isChecked
+        binding.rowWebsiteTheme.setOnClickListener {
+            val idx = websiteThemeOptions.indexOfFirst { it.first == prefs.websiteThemeMode }
+            val next = websiteThemeOptions[(idx + 1) % websiteThemeOptions.size].first
+            prefs.websiteThemeMode = next
+            renderThemeTile()
         }
 
         binding.rowOpenInAppPrompts.setOnClickListener {
-            binding.switchOpenInAppPrompts.toggle()
-        }
-
-        binding.switchOpenInAppPrompts.isChecked = prefs.hideOpenInAppPrompts
-        binding.switchOpenInAppPrompts.setOnCheckedChangeListener { _, isChecked ->
-            prefs.hideOpenInAppPrompts = isChecked
+            prefs.hideOpenInAppPrompts = !prefs.hideOpenInAppPrompts
+            renderOpenInAppPromptsTile()
         }
 
         binding.rowSyncFilters.setOnClickListener {
-            FilterSync.syncNow(this)
-        }
-        binding.btnSyncFilters.setOnClickListener {
             FilterSync.syncNow(this)
         }
 
@@ -189,11 +151,38 @@ class SettingsActivity : AppCompatActivity() {
             prefs.updateTimerLimitSeconds(
                 if (isChecked) AppPrefs.TEST_LIMIT_SECONDS else AppPrefs.DEFAULT_LIMIT_SECONDS,
             )
-            renderSmartTimerSection()
+            renderTestTimerState()
         }
 
-        renderSmartTimerSection()
-        renderThemeOptions()
+        binding.rowClearSync.setOnClickListener {
+            binding.switchClearSync.toggle()
+        }
+
+        binding.switchClearSync.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingSwitch) return@setOnCheckedChangeListener
+            prefs.clearSync = isChecked
+            if (isChecked) {
+                FilterSync.clearSync(this)
+                showToast(getString(R.string.clear_sync_done))
+            }
+            renderSyncFiltersRow(FilterSync.getState(this))
+        }
+
+        binding.rowShowQuickGuide.setOnClickListener {
+            binding.switchShowQuickGuide.toggle()
+        }
+
+        binding.switchShowQuickGuide.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingSwitch) return@setOnCheckedChangeListener
+            if (isChecked) {
+                prefs.resetQuickGuide()
+            } else {
+                prefs.dismissQuickGuide()
+            }
+        }
+
+        renderThemeTile()
+        renderOpenInAppPromptsTile()
         renderDeveloperOptions()
         renderAboutSection()
     }
@@ -202,7 +191,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onStart()
         prefs.registerListener(prefsListener)
         FilterSync.addListener(this, filterSyncListener)
-        renderSmartTimerSection()
+        renderTestTimerState()
         scheduleStatusRefreshIfNeeded()
     }
 
@@ -215,14 +204,29 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun renderSyncFiltersRow(state: FilterSyncState) {
+        val disabled = FilterSync.isSyncDisabled(this)
+        binding.rowSyncFilters.isEnabled = !disabled
+        binding.rowSyncFilters.alpha = if (disabled) 0.5f else 1f
+
+        if (disabled) {
+            binding.txtSyncFiltersStatus.setText(R.string.sync_status_disabled)
+            stopSyncSpin()
+            return
+        }
+
+        val isSyncing = state.status == FilterSyncStatus.SYNCING
+        if (isSyncing) {
+            binding.txtSyncFiltersStatus.setText(R.string.sync_pill_syncing)
+            startSyncSpin()
+            return
+        }
+
         val timeText = if (state.lastSyncedAtMs > 0L) {
             FilterSync.formatRelativeTime(this, state.lastSyncedAtMs)
         } else {
             null
         }
-
-        binding.txtSyncFiltersSubtitle.text = when (state.status) {
-            FilterSyncStatus.SYNCING -> getString(R.string.sync_status_updating)
+        binding.txtSyncFiltersStatus.text = when (state.status) {
             FilterSyncStatus.UPDATED -> getString(
                 R.string.sync_status_updated,
                 timeText ?: getString(R.string.sync_time_just_now),
@@ -236,31 +240,13 @@ class SettingsActivity : AppCompatActivity() {
             } else {
                 getString(R.string.sync_status_failed)
             }
-            FilterSyncStatus.IDLE -> if (timeText != null) {
+            else -> if (timeText != null) {
                 getString(R.string.sync_status_last_updated, timeText)
             } else {
                 getString(R.string.sync_status_never)
             }
         }
-
-        val isSyncing = state.status == FilterSyncStatus.SYNCING
-        val targetVisibility = if (isSyncing) View.VISIBLE else View.GONE
-        if (binding.txtSyncPillLabel.visibility != targetVisibility) {
-            TransitionManager.beginDelayedTransition(
-                binding.rowSyncFilters,
-                AutoTransition().apply { duration = 180L },
-            )
-            binding.txtSyncPillLabel.visibility = targetVisibility
-            val padStart = dpToPx(10f)
-            val padEnd = dpToPx(if (isSyncing) 12f else 10f)
-            binding.syncPillContent.setPadding(padStart, 0, padEnd, 0)
-        }
-
-        if (isSyncing) {
-            startSyncSpin()
-        } else {
-            stopSyncSpin()
-        }
+        stopSyncSpin()
     }
 
     private fun dpToPx(dp: Float): Int = (dp * resources.displayMetrics.density).toInt()
@@ -283,105 +269,30 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun scheduleStatusRefreshIfNeeded() {
         handler.removeCallbacks(statusRefresh)
-        if (prefs.isInCooldown() || prefs.isTimerPaused()) {
+        if (prefs.isInCooldown()) {
             handler.postDelayed(statusRefresh, 1000L)
         }
     }
 
-    private fun <T> renderSegmentRow(
-        container: ViewGroup,
-        options: List<Pair<T, Int>>,
-        selectedValue: T,
-        onSelect: (T) -> Unit,
-    ) {
-        val selectedBg = ContextCompat.getColor(this, R.color.accent)
-        val unselectedBg = ContextCompat.getColor(this, R.color.bg_screen)
-        val selectedText = ContextCompat.getColor(this, R.color.on_accent)
-        val unselectedText = ContextCompat.getColor(this, R.color.text_secondary)
-        val inflater = LayoutInflater.from(this)
-
-        container.removeAllViews()
-        for ((value, labelRes) in options) {
-            val segment = ItemSettingSegmentBinding.inflate(inflater, container, false)
-            val isSelected = value == selectedValue
-            segment.txtSegmentLabel.setText(labelRes)
-            segment.root.setCardBackgroundColor(if (isSelected) selectedBg else unselectedBg)
-            segment.txtSegmentLabel.setTextColor(if (isSelected) selectedText else unselectedText)
-            segment.root.setOnClickListener { onSelect(value) }
-            container.addView(segment.root)
-        }
+    private fun renderThemeTile() {
+        val labelRes = websiteThemeOptions.firstOrNull { it.first == prefs.websiteThemeMode }?.second
+            ?: R.string.theme_system
+        binding.txtThemeValue.setText(labelRes)
     }
 
-    private fun renderThemeOptions() {
-        renderSegmentRow(
-            container = binding.themeContainer,
-            options = websiteThemeOptions,
-            selectedValue = prefs.websiteThemeMode,
-        ) { mode ->
-            if (prefs.websiteThemeMode != mode) {
-                prefs.websiteThemeMode = mode
-                renderThemeOptions()
-            }
-        }
+    private fun renderOpenInAppPromptsTile() {
+        binding.txtOpenInAppPromptsStatus.setText(
+            if (prefs.hideOpenInAppPrompts) R.string.state_enabled else R.string.state_disabled,
+        )
     }
 
-    private fun renderSmartTimerSection() {
+    private fun renderTestTimerState() {
         val locked = prefs.isInCooldown()
-        binding.txtCooldownLockNotice.visibility = if (locked) View.VISIBLE else View.GONE
-        binding.cardSmartTimer.alpha = if (locked) 0.5f else 1f
-
         updatingSwitch = true
-        binding.switchExcludeYouTube.isChecked = prefs.excludeYouTube
-        binding.switchExcludeYouTube.isEnabled = !locked
         binding.switchTestTimer.isChecked = prefs.isTestMode
         binding.switchTestTimer.isEnabled = !locked
         binding.rowTestTimer.alpha = if (locked) 0.5f else 1f
         updatingSwitch = false
-
-        renderTimerOptions(locked)
-        renderPauseOptions(locked)
-    }
-
-    private fun renderTimerOptions(locked: Boolean) {
-        renderSegmentRow(
-            container = binding.timerContainer,
-            options = baseTimerOptions,
-            selectedValue = prefs.timerLimitSeconds,
-        ) { seconds ->
-            if (locked || prefs.isInCooldown()) {
-                showCooldownLockedToast()
-                return@renderSegmentRow
-            }
-            if (prefs.timerLimitSeconds != seconds) {
-                prefs.updateTimerLimitSeconds(seconds)
-                renderSmartTimerSection()
-            }
-        }
-    }
-
-    private fun renderPauseOptions(locked: Boolean) {
-        val activeMode = prefs.activePauseMode()
-        binding.txtPauseSubtitle.text = if (activeMode == PauseMode.ON) {
-            getString(R.string.pause_timer_subtitle)
-        } else {
-            val remaining = formatPauseDuration(prefs.pauseRemainingSeconds())
-            getString(R.string.pause_timer_active_subtitle, remaining)
-        }
-
-        renderSegmentRow(
-            container = binding.pauseContainer,
-            options = pauseOptions,
-            selectedValue = activeMode,
-        ) { mode ->
-            if (locked || prefs.isInCooldown()) {
-                showCooldownLockedToast()
-                return@renderSegmentRow
-            }
-            if (prefs.setPauseMode(mode)) {
-                renderSmartTimerSection()
-                scheduleStatusRefreshIfNeeded()
-            }
-        }
     }
 
     private fun renderAboutSection() {
@@ -392,8 +303,8 @@ class SettingsActivity : AppCompatActivity() {
         }
         binding.txtAboutVersion.text = getString(R.string.about_version, versionName)
         val privacyVis = if (AdConsent.isPrivacyOptionsRequired(this)) View.VISIBLE else View.GONE
-        binding.dividerAdPrivacy.visibility = privacyVis
         binding.rowAdPrivacy.visibility = privacyVis
+        updateOthersCardCorners()
     }
 
     private fun openExternalUrl(url: String) {
@@ -411,30 +322,52 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun renderDeveloperOptions() {
         val visible = if (prefs.developerMode) View.VISIBLE else View.GONE
-        binding.dividerDeveloperMode.visibility = visible
         binding.rowDeveloperMode.visibility = visible
-        binding.dividerSimpleView.visibility = visible
         binding.rowSimpleView.visibility = visible
-        binding.dividerTestTimer.visibility = visible
         binding.rowTestTimer.visibility = visible
+        binding.rowClearSync.visibility = visible
+        binding.rowShowQuickGuide.visibility = visible
+        updateOthersCardCorners()
 
         updatingSwitch = true
         binding.switchDeveloperMode.isChecked = prefs.developerMode
         binding.switchSimpleView.isChecked = prefs.simpleView
         binding.switchTestTimer.isChecked = prefs.isTestMode
+        binding.switchClearSync.isChecked = prefs.clearSync
+        binding.switchShowQuickGuide.isChecked = prefs.isQuickGuideActive()
         updatingSwitch = false
+    }
+
+    private fun updateOthersCardCorners() {
+        val visibleCards = (0 until binding.othersGroup.childCount)
+            .mapNotNull { binding.othersGroup.getChildAt(it) as? MaterialCardView }
+            .filter { it.visibility == View.VISIBLE }
+        val outer = dpToPx(24f).toFloat()
+        val inner = dpToPx(6f).toFloat()
+        visibleCards.forEachIndexed { index, card ->
+            val top = if (index == 0) outer else inner
+            val bottom = if (index == visibleCards.lastIndex) outer else inner
+            card.shapeAppearanceModel = ShapeAppearanceModel.builder()
+                .setTopLeftCorner(CornerFamily.ROUNDED, top)
+                .setTopRightCorner(CornerFamily.ROUNDED, top)
+                .setBottomLeftCorner(CornerFamily.ROUNDED, bottom)
+                .setBottomRightCorner(CornerFamily.ROUNDED, bottom)
+                .build()
+        }
     }
 
     private fun disableDeveloperMode() {
         aboutTapCount = 0
         prefs.developerMode = false
         prefs.simpleView = false
+        prefs.clearSync = false
         if (prefs.isTestMode && !prefs.isInCooldown()) {
             prefs.updateTimerLimitSeconds(AppPrefs.DEFAULT_LIMIT_SECONDS)
         }
         showToast(getString(R.string.dev_mode_disabled))
         renderDeveloperOptions()
-        renderSmartTimerSection()
+        renderTestTimerState()
+        renderSyncFiltersRow(FilterSync.getState(this))
     }
 
     private fun onAboutTapped() {
@@ -446,7 +379,7 @@ class SettingsActivity : AppCompatActivity() {
             prefs.developerMode = true
             showToast(getString(R.string.dev_mode_enabled))
             renderDeveloperOptions()
-            renderSmartTimerSection()
+            renderTestTimerState()
         } else if (aboutTapCount >= 4) {
             showToast(getString(R.string.dev_mode_steps, remaining))
         }

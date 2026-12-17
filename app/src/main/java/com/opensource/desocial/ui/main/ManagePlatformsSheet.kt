@@ -6,9 +6,12 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.google.android.material.shape.CornerFamily
+import com.google.android.material.shape.ShapeAppearanceModel
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.FaviconCache
 import com.opensource.desocial.databinding.ItemSupportedPlatformBinding
@@ -81,8 +84,19 @@ class ManagePlatformsSheet : BottomSheetDialogFragment() {
         private var items: List<Platform> = emptyList()
 
         fun submitList(list: List<Platform>) {
+            val oldItems = items
+            val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize(): Int = oldItems.size
+                override fun getNewListSize(): Int = list.size
+                override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean =
+                    oldItems[oldPos].id == list[newPos].id
+                override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
+                    oldItems[oldPos] == list[newPos] &&
+                        (oldPos == 0) == (newPos == 0) &&
+                        (oldPos == oldItems.lastIndex) == (newPos == list.lastIndex)
+            })
             items = list
-            notifyDataSetChanged()
+            diff.dispatchUpdatesTo(this)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -95,7 +109,11 @@ class ManagePlatformsSheet : BottomSheetDialogFragment() {
         }
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.bind(items[position], showDivider = position < items.lastIndex)
+            holder.bind(
+                platform = items[position],
+                isFirst = position == 0,
+                isLast = position == items.lastIndex,
+            )
         }
 
         override fun getItemCount(): Int = items.size
@@ -104,10 +122,21 @@ class ManagePlatformsSheet : BottomSheetDialogFragment() {
             private val binding: ItemSupportedPlatformBinding
         ) : RecyclerView.ViewHolder(binding.root) {
 
-            fun bind(platform: Platform, showDivider: Boolean) {
+            fun bind(platform: Platform, isFirst: Boolean, isLast: Boolean) {
+                val density = binding.root.resources.displayMetrics.density
+                val outer = 24f * density
+                val inner = 6f * density
+                val top = if (isFirst) outer else inner
+                val bottom = if (isLast) outer else inner
+                binding.rowPlatform.shapeAppearanceModel = ShapeAppearanceModel.builder()
+                    .setTopLeftCorner(CornerFamily.ROUNDED, top)
+                    .setTopRightCorner(CornerFamily.ROUNDED, top)
+                    .setBottomLeftCorner(CornerFamily.ROUNDED, bottom)
+                    .setBottomRightCorner(CornerFamily.ROUNDED, bottom)
+                    .build()
+
                 binding.txtName.text = platform.name
                 binding.txtUrl.text = platform.host
-                binding.divider.visibility = if (showDivider) View.VISIBLE else View.GONE
 
                 binding.imgLogo.tag = platform.id
                 FaviconCache.load(binding.root.context, platform) { bitmap ->

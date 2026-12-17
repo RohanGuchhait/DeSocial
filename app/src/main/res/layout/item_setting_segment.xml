@@ -7,7 +7,7 @@
     android:layout_weight="1"
     android:clickable="true"
     android:focusable="true"
-    app:cardBackgroundColor="@color/bg_screen"
+    app:cardBackgroundColor="@color/surface_pill"
     app:cardCornerRadius="19dp"
     app:cardElevation="0dp"
     app:strokeWidth="0dp">

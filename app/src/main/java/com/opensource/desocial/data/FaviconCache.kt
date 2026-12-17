@@ -3,9 +3,11 @@ package com.opensource.desocial.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
@@ -30,7 +32,8 @@ object FaviconCache {
         memoryCache[platform.id]?.let { return it }
         val file = iconFile(context, platform.id)
         if (!file.exists()) return null
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+        val decoded = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+        val bitmap = roundCorners(decoded)
         memoryCache[platform.id] = bitmap
         return bitmap
     }
@@ -63,8 +66,10 @@ object FaviconCache {
 
         executor.execute {
             val downloaded = try {
-                fetchFavicon(platform.host)?.also { bitmap ->
-                    saveToDisk(appContext, platform.id, bitmap)
+                fetchFavicon(platform.host)?.let { raw ->
+                    roundCorners(raw).also { rounded ->
+                        saveToDisk(appContext, platform.id, rounded)
+                    }
                 }
             } catch (_: Exception) {
                 null
@@ -141,6 +146,20 @@ object FaviconCache {
 
     private fun iconFile(context: Context, platformId: String): File {
         return File(File(context.filesDir, "favicons"), "$platformId.png")
+    }
+
+    private fun roundCorners(source: Bitmap): Bitmap {
+        val w = source.width
+        val h = source.height
+        if (w <= 0 || h <= 0) return source
+        val output = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+        val radius = minOf(w, h) * 0.22f
+        canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, paint)
+        return output
     }
 
     private fun buildFallbackIcon(context: Context, platform: Platform): Bitmap {

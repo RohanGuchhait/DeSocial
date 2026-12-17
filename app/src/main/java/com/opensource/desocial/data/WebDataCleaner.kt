@@ -1,11 +1,11 @@
 package com.opensource.desocial.data
 
 import android.content.Context
-import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewDatabase
+import androidx.core.net.toUri
 import com.opensource.desocial.model.Platform
 
 object WebDataCleaner {
@@ -41,7 +41,7 @@ object WebDataCleaner {
         WebStorage.getInstance().getOrigins { origins ->
             origins?.keys?.forEach { key ->
                 val origin = key as? String ?: return@forEach
-                val host = Uri.parse(origin).host?.lowercase()?.removePrefix("www.") ?: return@forEach
+                val host = origin.toUri().host?.lowercase()?.removePrefix("www.") ?: return@forEach
                 if (host.isNotEmpty() && !isMainPlatformHost(host)) {
                     hosts.add(host)
                 }
@@ -60,7 +60,7 @@ object WebDataCleaner {
         storage.getOrigins { origins ->
             origins?.keys?.forEach { key ->
                 val origin = key as? String ?: return@forEach
-                val originHost = Uri.parse(origin).host?.lowercase()?.removePrefix("www.") ?: return@forEach
+                val originHost = origin.toUri().host?.lowercase()?.removePrefix("www.") ?: return@forEach
                 if (originHost == normalized || originHost.endsWith(".$normalized")) {
                     storage.deleteOrigin(origin)
                 }
@@ -79,7 +79,7 @@ object WebDataCleaner {
         storage.getOrigins { origins ->
             origins?.keys?.forEach { key ->
                 val origin = key as? String ?: return@forEach
-                val host = Uri.parse(origin).host?.lowercase() ?: return@forEach
+                val host = origin.toUri().host?.lowercase() ?: return@forEach
                 if (rootDomains.any { root -> host == root || host.endsWith(".$root") }) {
                     storage.deleteOrigin(origin)
                 }

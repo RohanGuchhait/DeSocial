@@ -14,8 +14,8 @@ object ShieldFilterLoader {
         if (sections.isEmpty()) return ""
 
         val chunks = mutableListOf<String>()
-        for (section in sections) {
-            for (filter in section.filters) {
+        for ((_, filters) in sections) {
+            for (filter in filters) {
                 if (!prefs.isFilterEnabled(filter.id)) continue
                 filter.cssAsset?.let { path ->
                     FilterSync.readCss(context, path).takeIf { it.isNotBlank() }?.let(chunks::add)
@@ -40,17 +40,47 @@ object ShieldFilterLoader {
         if (sections.isEmpty()) return emptyList()
 
         val scripts = mutableListOf<String>()
-        for (section in sections) {
-            for (filter in section.filters) {
-                val path = filter.jsAsset ?: continue
-                if (!filter.runAtDocumentStart || !prefs.isFilterEnabled(filter.id)) continue
+        val css = buildCombinedCss(context, platformId, prefs)
+        if (css.isNotBlank()) {
+            scripts.add(buildDocumentStartCssScript(css))
+        }
+        for ((_, filters) in sections) {
+            for ((id, _, _, _, _, jsAsset, runAtDocumentStart) in filters) {
+                val path = jsAsset ?: continue
+                if (!runAtDocumentStart || !prefs.isFilterEnabled(id)) continue
                 val source = readAsset(context, path)
                 if (source.isBlank()) continue
-                val quotedId = JSONObject.quote(filter.id)
+                val quotedId = JSONObject.quote(id)
                 scripts.add("$source\nif (window.__desocialFilters && window.__desocialFilters[$quotedId]) { window.__desocialFilters[$quotedId](true); }")
             }
         }
         return scripts
+    }
+
+    private fun buildDocumentStartCssScript(css: String): String {
+        val quotedCss = JSONObject.quote(css)
+        return """
+            (function() {
+                var cssText = $quotedCss;
+                function apply() {
+                    var target = document.head || document.documentElement;
+                    if (!target) return false;
+                    var el = document.getElementById('$STYLE_ELEMENT_ID');
+                    if (!el) {
+                        el = document.createElement('style');
+                        el.id = '$STYLE_ELEMENT_ID';
+                        target.appendChild(el);
+                    }
+                    el.textContent = cssText;
+                    return true;
+                }
+                if (apply()) return;
+                var observer = new MutationObserver(function() {
+                    if (apply()) observer.disconnect();
+                });
+                observer.observe(document, { childList: true, subtree: true });
+            })();
+        """.trimIndent()
     }
 
     fun buildFilterScripts(context: Context, platformId: String, prefs: AppPrefs): String {
@@ -58,11 +88,11 @@ object ShieldFilterLoader {
         if (sections.isEmpty()) return ""
 
         val chunks = mutableListOf<String>()
-        for (section in sections) {
-            for (filter in section.filters) {
-                val path = filter.jsAsset ?: continue
-                val quotedId = JSONObject.quote(filter.id)
-                if (prefs.isFilterEnabled(filter.id)) {
+        for ((_, filters) in sections) {
+            for ((id, _, _, _, _, jsAsset) in filters) {
+                val path = jsAsset ?: continue
+                val quotedId = JSONObject.quote(id)
+                if (prefs.isFilterEnabled(id)) {
                     val source = readAsset(context, path)
                     if (source.isNotBlank()) {
                         chunks.add(source)

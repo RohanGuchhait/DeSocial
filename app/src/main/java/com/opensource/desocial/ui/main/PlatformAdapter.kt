@@ -4,6 +4,7 @@ import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.opensource.desocial.R
 import com.opensource.desocial.data.FaviconCache
@@ -20,15 +21,33 @@ class PlatformAdapter(
     private var pinnedIds: Set<String> = emptySet()
 
     fun submitList(platforms: List<Platform>, pinnedPlatformIds: Set<String>) {
+        val oldItems = items
+        val oldPinned = pinnedIds
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldItems.size
+            override fun getNewListSize(): Int = platforms.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean =
+                oldItems[oldPos].id == platforms[newPos].id
+            override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean {
+                val oldItem = oldItems[oldPos]
+                val newItem = platforms[newPos]
+                return oldItem == newItem && (oldItem.id in oldPinned) == (newItem.id in pinnedPlatformIds)
+            }
+        })
         items = platforms
         pinnedIds = pinnedPlatformIds
-        notifyDataSetChanged()
+        diff.dispatchUpdatesTo(this)
     }
 
     fun updatePinnedIds(pinnedPlatformIds: Set<String>) {
         if (pinnedIds == pinnedPlatformIds) return
+        val oldPinned = pinnedIds
         pinnedIds = pinnedPlatformIds
-        notifyDataSetChanged()
+        items.forEachIndexed { index, platform ->
+            if ((platform.id in oldPinned) != (platform.id in pinnedPlatformIds)) {
+                notifyItemChanged(index)
+            }
+        }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {

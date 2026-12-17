@@ -2,6 +2,7 @@ package com.opensource.desocial.data
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.core.content.edit
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -52,12 +53,12 @@ object TrustedClock {
         if (baseMs <= 0L || anchorElapsed < 0L) {
             baseMs = System.currentTimeMillis()
             anchorElapsed = elapsed
-            prefs.edit()
-                .putLong(KEY_ANCHOR_BASE_MS, baseMs)
-                .putLong(KEY_ANCHOR_ELAPSED_MS, anchorElapsed)
-                .putBoolean(KEY_ANCHOR_VERIFIED, false)
-                .putLong(KEY_LAST_TRUSTED_MS, baseMs)
-                .apply()
+            prefs.edit {
+                putLong(KEY_ANCHOR_BASE_MS, baseMs)
+                putLong(KEY_ANCHOR_ELAPSED_MS, anchorElapsed)
+                putBoolean(KEY_ANCHOR_VERIFIED, false)
+                putLong(KEY_LAST_TRUSTED_MS, baseMs)
+            }
             syncAsync(context)
             return baseMs
         }
@@ -79,7 +80,7 @@ object TrustedClock {
 
         val monotonic = maxOf(candidate, lastTrusted)
         if (monotonic > lastTrusted) {
-            prefs.edit().putLong(KEY_LAST_TRUSTED_MS, monotonic).apply()
+            prefs.edit { putLong(KEY_LAST_TRUSTED_MS, monotonic) }
         }
         return monotonic
     }
@@ -125,12 +126,12 @@ object TrustedClock {
         rebootBaseElapsedMs = -1L
         needsPostRebootSync = false
 
-        prefs.edit()
-            .putLong(KEY_ANCHOR_BASE_MS, trustedMs)
-            .putLong(KEY_ANCHOR_ELAPSED_MS, currentElapsed)
-            .putBoolean(KEY_ANCHOR_VERIFIED, true)
-            .putLong(KEY_LAST_TRUSTED_MS, trustedMs)
-            .apply()
+        prefs.edit {
+            putLong(KEY_ANCHOR_BASE_MS, trustedMs)
+            putLong(KEY_ANCHOR_ELAPSED_MS, currentElapsed)
+            putBoolean(KEY_ANCHOR_VERIFIED, true)
+            putLong(KEY_LAST_TRUSTED_MS, trustedMs)
+        }
     }
 
     private fun fetchOnlineTimeMs(): Long? {
