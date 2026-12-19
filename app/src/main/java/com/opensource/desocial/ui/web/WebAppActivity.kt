@@ -3,14 +3,17 @@ package com.opensource.desocial.ui.web
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RenderEffect
 import android.graphics.Shader
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -76,11 +79,14 @@ class WebAppActivity : AppCompatActivity() {
     private var detectedChannelId: String = ""
     private var detectedChannelHandle: String = ""
     private var detectedChannelName: String = ""
+    private var isDetectedVideoPlaying = false
     private var isMainPageLoading = false
     private var mainFrameHadError = false
     private var isOfflineVisible = false
     private var failedUrl: String? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var isNoisyAudioReceiverRegistered = false
+    private var audioModeListener: Any? = null
     private var popupWebView: NestedScrollWebView? = null
     private var isCooldownVisible = false
     private var isStarted = false
@@ -91,6 +97,14 @@ class WebAppActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val documentStartScripts = mutableListOf<ScriptHandler>()
     private var popupSpeedScript: ScriptHandler? = null
+
+    private val noisyAudioReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                pauseWebMedia()
+            }
+        }
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -223,15 +237,20 @@ class WebAppActivity : AppCompatActivity() {
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 1000L)
         registerNetworkCallback()
+        registerAudioInterruptionListeners()
     }
 
     override fun onStop() {
         super.onStop()
         isStarted = false
         unregisterNetworkCallback()
+        unregisterAudioInterruptionListeners()
         handler.removeCallbacks(ticker)
         binding.cooldownProgress.removeCallbacks(cooldownFrameUpdater)
+        // Anchor auto-recovery to the exact moment the user leaves the web app.
+        prefs.syncAutoRecovery()
         AppPrefs.clearWebAppSession(sessionToken)
+        pauseWebMedia()
         binding.webView.onPause()
         popupWebView?.onPause()
     }
@@ -714,6 +733,7 @@ class WebAppActivity : AppCompatActivity() {
                 detectedChannelId = ""
                 detectedChannelHandle = ""
                 detectedChannelName = ""
+                isDetectedVideoPlaying = false
             }
         }
         if (isStarted) {
@@ -809,8 +829,8 @@ class WebAppActivity : AppCompatActivity() {
     }
 
     private fun updateActiveSessionState() {
-        val consuming = isStarted && !isExcludedYouTube(activeUrl()) && !prefs.isTimerPaused()
-        AppPrefs.setWebAppSession(sessionToken, consuming)
+        val active = isStarted && !prefs.isTimerPaused()
+        AppPrefs.setWebAppSession(sessionToken, active)
     }
 
     private fun resolveUseDarkWeb(): Boolean {
@@ -916,6 +936,14 @@ class WebAppActivity : AppCompatActivity() {
         updateActiveSessionState()
 
         if (isExcludedYouTube(url)) {
+            if (prefs.isActiveRecoveryEnabled &&
+                isDetectedVideoPlaying &&
+                extractWatchVideoId(url).isNotEmpty()
+            ) {
+                prefs.recoverActiveSeconds(1000L)
+            } else {
+                prefs.syncAutoRecovery()
+            }
             if (isCooldownVisible) {
                 hideCooldown()
             }
@@ -968,12 +996,16 @@ class WebAppActivity : AppCompatActivity() {
             binding.webView.setContentAllowsSwipeToRefresh(false)
             popupWebView?.setContentAllowsSwipeToRefresh(false)
             applyCooldownBackdrop()
-            binding.txtWatchAd.setText(
-                if (prefs.isTestMode) R.string.watch_ad_restore_test else R.string.watch_ad_restore,
-            )
+            val showWatchAd = !prefs.isPremiumActive()
+            binding.txtWatchAd.visibility = if (showWatchAd) View.VISIBLE else View.GONE
+            if (showWatchAd) {
+                binding.txtWatchAd.setText(
+                    if (prefs.isTestMode) R.string.watch_ad_restore_test else R.string.watch_ad_restore,
+                )
+            }
             binding.cooldownOverlay.visibility = View.VISIBLE
             stopWebMediaAndPause()
-            if (prefs.canWatchRewardedAd()) {
+            if (showWatchAd && prefs.canWatchRewardedAd()) {
                 rewardedAdHelper.preload()
             }
         }
@@ -1027,6 +1059,55 @@ class WebAppActivity : AppCompatActivity() {
         }
     }
 
+    private fun registerAudioInterruptionListeners() {
+        if (!isNoisyAudioReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                noisyAudioReceiver,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            isNoisyAudioReceiverRegistered = true
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && audioModeListener == null) {
+            val audioManager = getSystemService(AudioManager::class.java) ?: return
+            val listener = AudioManager.OnModeChangedListener { mode ->
+                if (mode == AudioManager.MODE_RINGTONE ||
+                    mode == AudioManager.MODE_IN_CALL ||
+                    mode == AudioManager.MODE_IN_COMMUNICATION ||
+                    mode == AudioManager.MODE_CALL_SCREENING
+                ) {
+                    pauseWebMedia()
+                }
+            }
+            audioManager.addOnModeChangedListener(mainExecutor, listener)
+            audioModeListener = listener
+        }
+    }
+
+    private fun unregisterAudioInterruptionListeners() {
+        if (isNoisyAudioReceiverRegistered) {
+            isNoisyAudioReceiverRegistered = false
+            try {
+                unregisterReceiver(noisyAudioReceiver)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val listener = audioModeListener as? AudioManager.OnModeChangedListener ?: return
+            audioModeListener = null
+            getSystemService(AudioManager::class.java)?.removeOnModeChangedListener(listener)
+        }
+    }
+
+    private fun pauseWebMedia() {
+        if (isDestroyed) return
+        binding.webView.evaluateJavascript(PAUSE_WEB_MEDIA_SCRIPT, null)
+        popupWebView?.evaluateJavascript(PAUSE_WEB_MEDIA_SCRIPT, null)
+    }
+
     // Pause HTML5 video/audio before calling webView.onPause() so media stops immediately.
     private fun stopWebMediaAndPause() {
         pauseWebMediaAndSuspend(binding.webView) { isCooldownVisible }
@@ -1036,29 +1117,15 @@ class WebAppActivity : AppCompatActivity() {
     }
 
     private fun pauseWebMediaAndSuspend(webView: WebView, shouldPause: () -> Boolean = { true }) {
-        val script = """
-            (function() {
-                function pauseIn(root) {
-                    if (!root || !root.querySelectorAll) return;
-                    root.querySelectorAll('video, audio').forEach(function(m) {
-                        try { m.pause(); } catch (e) {}
-                    });
-                    root.querySelectorAll('*').forEach(function(el) {
-                        if (el.shadowRoot) pauseIn(el.shadowRoot);
-                    });
-                }
-                pauseIn(document);
-            })();
-        """.trimIndent()
-        webView.evaluateJavascript(script) {
-            if (shouldPause()) {
+        webView.evaluateJavascript(PAUSE_WEB_MEDIA_SCRIPT) {
+            if (!isDestroyed && shouldPause()) {
                 webView.onPause()
             }
         }
     }
 
     private fun onWatchAdClicked() {
-        if (!binding.txtWatchAd.isEnabled) return
+        if (prefs.isPremiumActive() || !binding.txtWatchAd.isEnabled) return
         if (!prefs.canWatchRewardedAd()) {
             Toast.makeText(this, R.string.ad_hourly_limit_reached, Toast.LENGTH_SHORT).show()
             return
@@ -1252,12 +1319,19 @@ class WebAppActivity : AppCompatActivity() {
     @Suppress("unused")
     private inner class TimerChannelBridge {
         @JavascriptInterface
-        fun onChannelChanged(videoId: String, channelId: String, handle: String, name: String) {
+        fun onChannelChanged(
+            videoId: String,
+            channelId: String,
+            handle: String,
+            name: String,
+            playing: Boolean,
+        ) {
             runOnUiThread {
                 detectedVideoId = videoId.trim()
                 detectedChannelId = channelId.trim()
                 detectedChannelHandle = handle.trim()
                 detectedChannelName = name.trim()
+                isDetectedVideoPlaying = playing
                 if (isStarted) {
                     updateActiveSessionState()
                     syncTimerUi()
@@ -1305,6 +1379,11 @@ class WebAppActivity : AppCompatActivity() {
         private const val BLUR_RADIUS = 45f
         private const val PROGRESS_MAX = 10_000
         private const val DEFAULT_CIRCLE_TARGET_TIMES_1_5 = 96
+        private const val PAUSE_WEB_MEDIA_SCRIPT =
+            "(function(){function p(r){if(!r||!r.querySelectorAll)return;" +
+                "r.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}});" +
+                "r.querySelectorAll('*').forEach(function(el){if(el.shadowRoot)p(el.shadowRoot);});}" +
+                "p(document);})();"
 
         fun createIntent(context: Context, platformId: String): Intent {
             return Intent(Intent.ACTION_VIEW, "desocial://app/$platformId".toUri(), context, WebAppActivity::class.java).apply {

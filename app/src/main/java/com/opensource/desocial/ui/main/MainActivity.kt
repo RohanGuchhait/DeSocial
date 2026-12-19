@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.FilterSync
@@ -35,8 +36,10 @@ import com.opensource.desocial.data.TrustedClock
 import com.opensource.desocial.databinding.ActivityMainBinding
 import com.opensource.desocial.databinding.PageSmartTimerBinding
 import com.opensource.desocial.databinding.PageTaskBoardBinding
+import com.opensource.desocial.databinding.SheetActiveRecoveryIntroBinding
 import com.opensource.desocial.model.Platform
 import com.opensource.desocial.model.SupportedPlatforms
+import com.opensource.desocial.ui.settings.PremiumActivity
 import com.opensource.desocial.ui.settings.SettingsActivity
 import com.opensource.desocial.ui.web.WebAppActivity
 import com.opensource.desocial.util.AdConsent
@@ -118,6 +121,7 @@ class MainActivity : AppCompatActivity() {
     }
     private val timerRefresh = object : Runnable {
         override fun run() {
+            renderActiveRecoveryButton()
             renderTimer(animate = true)
             if (shouldKeepRefreshing()) {
                 handler.postDelayed(this, 1000L)
@@ -138,6 +142,7 @@ class MainActivity : AppCompatActivity() {
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (!AppPrefs.isTimerStateKey(key)) return@OnSharedPreferenceChangeListener
+        renderActiveRecoveryButton()
         renderTimer(syncRecovery = false, animate = true)
         scheduleTimerRefreshIfNeeded()
     }
@@ -165,6 +170,10 @@ class MainActivity : AppCompatActivity() {
         setupPlatformList()
         setupHeaderPager()
         setupSocialSheet()
+
+        binding.btnActiveRecovery.setOnClickListener {
+            onActiveRecoveryIconClicked()
+        }
 
         binding.btnSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -197,9 +206,70 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         refreshPlatforms()
+        renderActiveRecoveryButton()
         renderTimer(animate = false)
         prefs.registerListener(prefsListener)
         scheduleTimerRefreshIfNeeded()
+    }
+
+    private fun renderActiveRecoveryButton() {
+        val active = prefs.isActiveRecoveryEnabled
+        val tint = ContextCompat.getColor(
+            this,
+            if (active) R.color.timer_green else R.color.text_primary,
+        )
+        binding.imgActiveRecovery.imageTintList = ColorStateList.valueOf(tint)
+
+        val showTrialTime = prefs.isActiveRecoveryPreviewActive()
+        if (showTrialTime) {
+            val padH = (12 * resources.displayMetrics.density).toInt()
+            binding.activeRecoveryPillContent.setPadding(padH, 0, padH, 0)
+            binding.txtActiveRecoveryTrial.text =
+                formatPauseDuration(prefs.activeRecoveryPreviewRemainingSeconds())
+            binding.txtActiveRecoveryTrial.visibility = View.VISIBLE
+        } else {
+            binding.activeRecoveryPillContent.setPadding(0, 0, 0, 0)
+            binding.txtActiveRecoveryTrial.visibility = View.GONE
+        }
+    }
+
+    private fun onActiveRecoveryIconClicked() {
+        if (prefs.isInCooldown()) {
+            Toast.makeText(this, R.string.settings_locked_cooldown, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val unlocked = prefs.isActiveRecoveryUnlocked()
+        val canPreview = prefs.canStartActiveRecoveryPreview()
+        if (!unlocked) {
+            if (canPreview) {
+                showActiveRecoveryIntroSheet()
+            } else {
+                startActivity(Intent(this, PremiumActivity::class.java))
+            }
+            return
+        }
+        prefs.setActiveRecoveryEnabled(!prefs.isActiveRecoveryEnabled)
+        renderActiveRecoveryButton()
+    }
+
+    private fun showActiveRecoveryIntroSheet() {
+        val dialog = BottomSheetDialog(this)
+        val sheetBinding = SheetActiveRecoveryIntroBinding.inflate(layoutInflater)
+        dialog.setContentView(sheetBinding.root)
+
+        sheetBinding.badgeTrial.visibility = View.VISIBLE
+        sheetBinding.txtEnableLabel.setText(R.string.active_recovery_try_free)
+
+        sheetBinding.btnEnable.setOnClickListener {
+            if (prefs.startActiveRecoveryPreview()) {
+                Toast.makeText(this, R.string.premium_preview_started, Toast.LENGTH_SHORT).show()
+            }
+            prefs.setActiveRecoveryEnabled(true)
+            renderActiveRecoveryButton()
+            dialog.dismiss()
+        }
+        sheetBinding.btnCancel.setOnClickListener { dialog.dismiss() }
+        dialog.show()
     }
 
     override fun onResume() {
@@ -524,6 +594,7 @@ class MainActivity : AppCompatActivity() {
     private fun shouldKeepRefreshing(): Boolean {
         return prefs.isInCooldown() ||
             prefs.isTimerPaused() ||
+            prefs.isActiveRecoveryPreviewActive() ||
             prefs.remainingSeconds < prefs.timerLimitSeconds ||
             AppPrefs.hasActiveConsumingWebApp()
     }

@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
@@ -40,7 +41,10 @@ import com.opensource.desocial.data.FilterSyncState
 import com.opensource.desocial.data.FilterSyncStatus
 import com.opensource.desocial.data.WebsiteThemeMode
 import com.opensource.desocial.databinding.ActivitySettingsBinding
+import com.opensource.desocial.databinding.ItemSettingSegmentBinding
+import com.opensource.desocial.ui.main.ExcludeChannelsSheet
 import com.opensource.desocial.util.AdConsent
+import com.opensource.desocial.util.formatPauseDuration
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -58,14 +62,18 @@ class SettingsActivity : AppCompatActivity() {
     }
     private val statusRefresh = object : Runnable {
         override fun run() {
+            renderPremiumCard()
+            renderSmartTimerProControls()
             renderTestTimerState()
-            if (prefs.isInCooldown()) {
+            if (prefs.isInCooldown() || prefs.isActiveRecoveryPreviewActive()) {
                 handler.postDelayed(this, 1000L)
             }
         }
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (!AppPrefs.isTimerStateKey(key)) return@OnSharedPreferenceChangeListener
+        renderPremiumCard()
+        renderSmartTimerProControls()
         renderTestTimerState()
         scheduleStatusRefreshIfNeeded()
     }
@@ -74,6 +82,18 @@ class SettingsActivity : AppCompatActivity() {
         WebsiteThemeMode.DARK to R.string.theme_dark,
         WebsiteThemeMode.LIGHT to R.string.theme_light,
         WebsiteThemeMode.SYSTEM to R.string.theme_system
+    )
+
+    private val recoverySpeedOptions = listOf(
+        2 to R.string.recovery_2s,
+        3 to R.string.recovery_3s,
+        4 to R.string.recovery_4s,
+    )
+
+    private val cooldownDurationOptions = listOf(
+        5 to R.string.cooldown_5m,
+        15 to R.string.cooldown_15m,
+        30 to R.string.cooldown_30m,
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,11 +110,16 @@ class SettingsActivity : AppCompatActivity() {
         prefs = AppPrefs(this)
         binding.btnBack.setOnClickListener { finish() }
 
+        binding.rowPremium.setOnClickListener {
+            openPremiumPage()
+        }
+
         binding.rowWebsiteTheme.setOnClickListener {
             val idx = websiteThemeOptions.indexOfFirst { it.first == prefs.websiteThemeMode }
             val next = websiteThemeOptions[(idx + 1) % websiteThemeOptions.size].first
             prefs.websiteThemeMode = next
-            renderThemeTile()
+            renderPremiumCard()
+        renderThemeTile()
         }
 
         binding.rowOpenInAppPrompts.setOnClickListener {
@@ -122,6 +147,41 @@ class SettingsActivity : AppCompatActivity() {
 
         binding.chipVideoSpeed.setOnClickListener { anchor ->
             showSpeedStepper(anchor)
+        }
+
+        binding.btnToggleActiveRecovery.setOnClickListener {
+            if (prefs.isInCooldown()) {
+                showCooldownLockedToast()
+                return@setOnClickListener
+            }
+            if (!prefs.isActiveRecoveryUnlocked()) {
+                if (prefs.canStartActiveRecoveryPreview()) {
+                    prefs.startActiveRecoveryPreview()
+                    prefs.setActiveRecoveryEnabled(true)
+                    showToast(getString(R.string.premium_preview_started))
+                    renderPremiumCard()
+                    renderSmartTimerProControls()
+                } else {
+                    openPremiumPage()
+                }
+                return@setOnClickListener
+            }
+            prefs.setActiveRecoveryEnabled(!prefs.isActiveRecoveryEnabled)
+            renderSmartTimerProControls()
+        }
+
+        binding.btnActiveRecoveryAdd.setOnClickListener {
+            if (prefs.isInCooldown()) {
+                showCooldownLockedToast()
+                return@setOnClickListener
+            }
+            if (supportFragmentManager.findFragmentByTag("exclude_channels") != null) return@setOnClickListener
+            ExcludeChannelsSheet.newInstance(0).apply {
+                onChanged = {
+                    renderPremiumCard()
+                    renderSmartTimerProControls()
+                }
+            }.show(supportFragmentManager, "exclude_channels")
         }
 
         binding.rowSimpleView.setOnClickListener {
@@ -208,9 +268,11 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        renderPremiumCard()
         renderThemeTile()
         renderOpenInAppPromptsTile()
         renderVideoSpeedRow()
+        renderSmartTimerProControls()
         renderDeveloperOptions()
         renderAboutSection()
     }
@@ -219,6 +281,8 @@ class SettingsActivity : AppCompatActivity() {
         super.onStart()
         prefs.registerListener(prefsListener)
         FilterSync.addListener(this, filterSyncListener)
+        renderPremiumCard()
+        renderSmartTimerProControls()
         renderTestTimerState()
         scheduleStatusRefreshIfNeeded()
     }
@@ -299,8 +363,141 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun scheduleStatusRefreshIfNeeded() {
         handler.removeCallbacks(statusRefresh)
-        if (prefs.isInCooldown()) {
+        if (prefs.isInCooldown() || prefs.isActiveRecoveryPreviewActive()) {
             handler.postDelayed(statusRefresh, 1000L)
+        }
+    }
+
+    private fun openPremiumPage() {
+        startActivity(Intent(this, PremiumActivity::class.java))
+    }
+
+    private fun renderPremiumCard() {
+        val subscribed = prefs.hasActiveSubscription
+        binding.pillPremiumBadge.visibility = if (subscribed) View.VISIBLE else View.GONE
+        binding.txtPremiumStatus.setText(
+            if (subscribed) R.string.premium_status_active else R.string.premium_status_free,
+        )
+        binding.txtPremiumCta.setText(
+            if (subscribed) R.string.premium_banner_cta_manage else R.string.premium_banner_cta_upgrade,
+        )
+    }
+
+    private fun renderSmartTimerProControls() {
+        val locked = prefs.isInCooldown()
+        val isPremium = prefs.isPremiumActive()
+        val proBadgeVis = if (isPremium) View.GONE else View.VISIBLE
+
+        binding.smartTimerGroup.alpha = if (locked) 0.5f else 1f
+        binding.badgeProRecovery.visibility = proBadgeVis
+        binding.badgeProCooldown.visibility = proBadgeVis
+
+        val previewActive = prefs.isActiveRecoveryPreviewActive()
+        val canPreview = prefs.canStartActiveRecoveryPreview()
+        val activeRecoveryEnabled = prefs.isActiveRecoveryEnabled
+
+        when {
+            isPremium -> binding.badgeActiveRecovery.visibility = View.GONE
+            previewActive -> {
+                binding.badgeActiveRecovery.visibility = View.VISIBLE
+                binding.txtBadgeActiveRecovery.text = getString(
+                    R.string.premium_badge_preview,
+                    formatPauseDuration(prefs.activeRecoveryPreviewRemainingSeconds()),
+                )
+                binding.txtBadgeActiveRecovery.setTextColor(
+                    ContextCompat.getColor(this, R.color.timer_green),
+                )
+            }
+            else -> {
+                binding.badgeActiveRecovery.visibility = View.VISIBLE
+                binding.txtBadgeActiveRecovery.setText(R.string.premium_badge_pro)
+                binding.txtBadgeActiveRecovery.setTextColor(
+                    ContextCompat.getColor(this, R.color.text_secondary),
+                )
+            }
+        }
+
+        val highlightButton = activeRecoveryEnabled || canPreview
+        binding.btnToggleActiveRecovery.setCardBackgroundColor(
+            ContextCompat.getColor(
+                this,
+                if (highlightButton) R.color.accent else R.color.surface_pill,
+            ),
+        )
+        binding.txtToggleActiveRecovery.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (highlightButton) R.color.on_accent else R.color.text_primary,
+            ),
+        )
+        binding.txtToggleActiveRecovery.setText(
+            when {
+                activeRecoveryEnabled || isPremium || previewActive -> R.string.active_recovery_enable
+                canPreview -> R.string.active_recovery_try_free
+                else -> R.string.active_recovery_unlock
+            },
+        )
+
+        renderSegmentRow(
+            container = binding.recoverySpeedContainer,
+            options = recoverySpeedOptions,
+            selectedValue = prefs.effectiveAutoRecoverySeconds,
+        ) { seconds ->
+            if (locked || prefs.isInCooldown()) {
+                showCooldownLockedToast()
+                return@renderSegmentRow
+            }
+            if (seconds != AppPrefs.DEFAULT_AUTO_RECOVERY_SECONDS && !prefs.isPremiumActive()) {
+                openPremiumPage()
+                return@renderSegmentRow
+            }
+            if (prefs.autoRecoverySeconds != seconds) {
+                prefs.updateAutoRecoverySeconds(seconds)
+                renderSmartTimerProControls()
+            }
+        }
+
+        renderSegmentRow(
+            container = binding.cooldownDurationContainer,
+            options = cooldownDurationOptions,
+            selectedValue = prefs.effectiveCooldownMinutes,
+        ) { minutes ->
+            if (locked || prefs.isInCooldown()) {
+                showCooldownLockedToast()
+                return@renderSegmentRow
+            }
+            if (minutes != AppPrefs.DEFAULT_COOLDOWN_MINUTES && !prefs.isPremiumActive()) {
+                openPremiumPage()
+                return@renderSegmentRow
+            }
+            if (prefs.cooldownMinutes != minutes) {
+                prefs.updateCooldownMinutes(minutes)
+                renderSmartTimerProControls()
+            }
+        }
+    }
+
+    private fun <T> renderSegmentRow(
+        container: ViewGroup,
+        options: List<Pair<T, Int>>,
+        selectedValue: T,
+        onSelect: (T) -> Unit,
+    ) {
+        val selectedBg = ContextCompat.getColor(this, R.color.accent)
+        val unselectedBg = ContextCompat.getColor(this, R.color.surface_pill)
+        val selectedText = ContextCompat.getColor(this, R.color.on_accent)
+        val unselectedText = ContextCompat.getColor(this, R.color.text_secondary)
+        val inflater = LayoutInflater.from(this)
+
+        container.removeAllViews()
+        for ((value, labelRes) in options) {
+            val segment = ItemSettingSegmentBinding.inflate(inflater, container, false)
+            val isSelected = value == selectedValue
+            segment.txtSegmentLabel.setText(labelRes)
+            segment.root.setCardBackgroundColor(if (isSelected) selectedBg else unselectedBg)
+            segment.txtSegmentLabel.setTextColor(if (isSelected) selectedText else unselectedText)
+            segment.root.setOnClickListener { onSelect(value) }
+            container.addView(segment.root)
         }
     }
 

@@ -13,6 +13,7 @@
     <color name="text_secondary">#A1A1AA</color>
     <color name="ring_track">#27272E</color>
     <color name="timer_green">#34D399</color>
+    <color name="auto_gain_green">#84CC16</color>
     <color name="timer_yellow">#EAB308</color>
     <color name="timer_red">#EF4444</color>
     <color name="timer_paused">#3F3F46</color>
@@ -21,4 +22,7 @@
     <color name="cooldown_solid_bg">#000000</color>
     <color name="cooldown_btn_bg">#FFFFFF</color>
     <color name="cooldown_btn_text">#000000</color>
+    <color name="premium_banner_bg">#15352A</color>
+    <color name="premium_banner_pill">#1E493A</color>
+    <color name="premium_banner_subtitle">#C6E7D6</color>
 </resources>

@@ -148,7 +148,7 @@ object ShieldFilterLoader {
         return """
             (function() {
                 if (window.__desocialChannelWatcher) {
-                    window.__desocialChannelWatcher.check();
+                    window.__desocialChannelWatcher.check(true);
                     return;
                 }
 
@@ -164,19 +164,28 @@ object ShieldFilterLoader {
                     }
                 }
 
-                function report(videoId, cid, handle, name) {
-                    var key = videoId + '|' + cid + '|' + handle + '|' + name;
-                    if (key === lastKey) return;
+                function isVideoPlaying() {
+                    var videos = document.querySelectorAll('video');
+                    for (var i = 0; i < videos.length; i++) {
+                        var v = videos[i];
+                        if (!v.paused && !v.ended && v.readyState >= 2) return true;
+                    }
+                    return false;
+                }
+
+                function report(videoId, cid, handle, name, playing, force) {
+                    var key = videoId + '|' + cid + '|' + handle + '|' + name + '|' + (playing ? '1' : '0');
+                    if (!force && key === lastKey) return;
                     lastKey = key;
                     if (window.DeSocialTimer && typeof window.DeSocialTimer.onChannelChanged === 'function') {
-                        window.DeSocialTimer.onChannelChanged(videoId, cid, handle, name);
+                        window.DeSocialTimer.onChannelChanged(videoId, cid, handle, name, !!playing);
                     }
                 }
 
-                function check() {
+                function check(force) {
                     var videoId = getWatchVideoId();
                     if (!videoId) {
-                        report('', '', '', '');
+                        report('', '', '', '', false, force);
                         return;
                     }
 
@@ -184,13 +193,49 @@ object ShieldFilterLoader {
                     var handle = '';
                     var name = '';
 
-                    try {
-                        var pr = window.ytInitialPlayerResponse;
-                        var vd = pr && pr.videoDetails;
-                        if (vd && vd.videoId === videoId) {
-                            if (vd.channelId) cid = String(vd.channelId);
-                            if (vd.author) name = String(vd.author);
+                    function readUrl(url) {
+                        if (!url) return;
+                        if (!handle) {
+                            var hm = url.match(/\/@([a-zA-Z0-9_.-]+)/);
+                            if (hm) handle = '@' + hm[1];
                         }
+                        if (!cid) {
+                            var cm = url.match(/\/channel\/(UC[a-zA-Z0-9_-]{22})/i);
+                            if (cm) cid = cm[1];
+                        }
+                    }
+
+                    function readPlayerResponse(resp) {
+                        if (!resp) return;
+                        var vd = resp.videoDetails;
+                        if (!vd || vd.videoId !== videoId) return;
+                        if (!cid && vd.channelId) cid = String(vd.channelId);
+                        if (!name && vd.author) name = String(vd.author);
+                        var mf = resp.microformat && resp.microformat.playerMicroformatRenderer;
+                        if (mf) {
+                            if (!cid && mf.externalChannelId) cid = String(mf.externalChannelId);
+                            if (!name && mf.ownerChannelName) name = String(mf.ownerChannelName);
+                            readUrl(mf.ownerProfileUrl);
+                        }
+                    }
+
+                    try {
+                        var mp = document.getElementById('movie_player');
+                        if (mp) {
+                            if (typeof mp.getPlayerResponse === 'function') {
+                                readPlayerResponse(mp.getPlayerResponse());
+                            }
+                            if (!name && typeof mp.getVideoData === 'function') {
+                                var vdata = mp.getVideoData();
+                                if (vdata && vdata.video_id === videoId && vdata.author) {
+                                    name = String(vdata.author);
+                                }
+                            }
+                        }
+                    } catch (e) {}
+
+                    try {
+                        readPlayerResponse(window.ytInitialPlayerResponse);
                     } catch (e) {}
 
                     var ownerRoot = document.querySelector(
@@ -199,15 +244,7 @@ object ShieldFilterLoader {
                     if (ownerRoot) {
                         var links = ownerRoot.querySelectorAll('a[href]');
                         for (var i = 0; i < links.length; i++) {
-                            var href = links[i].getAttribute('href') || '';
-                            if (!handle) {
-                                var hm = href.match(/\/@([a-zA-Z0-9_.-]+)/);
-                                if (hm) handle = '@' + hm[1];
-                            }
-                            if (!cid) {
-                                var cm = href.match(/\/channel\/(UC[a-zA-Z0-9_-]{22})/i);
-                                if (cm) cid = cm[1];
-                            }
+                            readUrl(links[i].getAttribute('href') || '');
                         }
                         if (!name) {
                             var nameEl = ownerRoot.querySelector(
@@ -219,14 +256,15 @@ object ShieldFilterLoader {
                         }
                     }
 
-                    report(videoId, cid, handle, name);
+                    report(videoId, cid, handle, name, isVideoPlaying(), force);
                 }
 
                 window.__desocialChannelWatcher = { check: check };
-                window.addEventListener('yt-navigate-finish', check, true);
-                window.addEventListener('popstate', check, true);
-                setInterval(check, 800);
-                check();
+                window.addEventListener('state-navigateend', function() { check(false); }, true);
+                window.addEventListener('yt-navigate-finish', function() { check(false); }, true);
+                window.addEventListener('popstate', function() { check(false); }, true);
+                setInterval(function() { check(false); }, 800);
+                check(true);
             })();
         """.trimIndent()
     }

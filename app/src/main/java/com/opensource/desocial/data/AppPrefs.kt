@@ -166,7 +166,7 @@ class AppPrefs(context: Context) {
                 (displayKey.isNotEmpty() && displayKey in displays)
             if (exists) continue
 
-            if (current.size + toAdd.size >= MAX_EXCLUDED_CHANNELS) {
+            if (current.size + toAdd.size >= maxExcludedChannels) {
                 hitLimit = true
                 break
             }
@@ -192,7 +192,7 @@ class AppPrefs(context: Context) {
     }
 
     fun isChannelExcluded(channelId: String, handle: String, name: String): Boolean {
-        val excluded = getExcludedChannels()
+        val excluded = getExcludedChannels().take(maxExcludedChannels)
         if (excluded.isEmpty()) return false
         val cid = channelId.trim().lowercase()
         val normalizedHandle = normalizeHandle(handle)
@@ -455,7 +455,96 @@ class AppPrefs(context: Context) {
         }
 
     val cooldownDurationSeconds: Int
-        get() = if (isTestMode) TEST_COOLDOWN_SECONDS else NORMAL_COOLDOWN_SECONDS
+        get() = if (isTestMode) TEST_COOLDOWN_SECONDS else effectiveCooldownMinutes * 60
+
+    var hasActiveSubscription: Boolean
+        get() = prefs.getBoolean(KEY_PREMIUM_SUBSCRIBED, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_PREMIUM_SUBSCRIBED, value) }
+        }
+
+    private val previewStartedAtMs: Long
+        get() = prefs.getLong(KEY_PREMIUM_PREVIEW_STARTED_MS, 0L)
+
+    fun canStartActiveRecoveryPreview(nowMs: Long = trustedNowMs()): Boolean {
+        return !hasActiveSubscription && previewStartedAtMs == 0L
+    }
+
+    fun isActiveRecoveryPreviewActive(nowMs: Long = trustedNowMs()): Boolean {
+        if (hasActiveSubscription) return false
+        val started = previewStartedAtMs
+        return started > 0L && (nowMs - started) in 0L until PREVIEW_DURATION_MS
+    }
+
+    fun activeRecoveryPreviewRemainingSeconds(nowMs: Long = trustedNowMs()): Int {
+        if (!isActiveRecoveryPreviewActive(nowMs)) return 0
+        val remainingMs = (previewStartedAtMs + PREVIEW_DURATION_MS - nowMs).coerceAtLeast(0L)
+        return ((remainingMs + 999L) / 1000L).toInt()
+    }
+
+    fun startActiveRecoveryPreview(nowMs: Long = trustedNowMs()): Boolean {
+        if (!canStartActiveRecoveryPreview(nowMs)) return false
+        prefs.edit { putLong(KEY_PREMIUM_PREVIEW_STARTED_MS, nowMs) }
+        return true
+    }
+
+    fun isPremiumActive(): Boolean = hasActiveSubscription
+
+    fun isActiveRecoveryUnlocked(nowMs: Long = trustedNowMs()): Boolean {
+        return hasActiveSubscription || isActiveRecoveryPreviewActive(nowMs)
+    }
+
+    val maxExcludedChannels: Int
+        get() = if (isPremiumActive()) MAX_EXCLUDED_CHANNELS_PREMIUM else MAX_EXCLUDED_CHANNELS_FREE
+
+    val autoRecoverySeconds: Int
+        get() {
+            val saved = prefs.getInt(KEY_AUTO_RECOVERY_SECONDS, DEFAULT_AUTO_RECOVERY_SECONDS)
+            return if (saved in ALLOWED_AUTO_RECOVERY_SECONDS) saved else DEFAULT_AUTO_RECOVERY_SECONDS
+        }
+
+    val effectiveAutoRecoverySeconds: Int
+        get() = if (isPremiumActive()) autoRecoverySeconds else DEFAULT_AUTO_RECOVERY_SECONDS
+
+    fun updateAutoRecoverySeconds(seconds: Int, nowMs: Long = trustedNowMs()) {
+        if (seconds !in ALLOWED_AUTO_RECOVERY_SECONDS || isInCooldown(nowMs)) return
+        syncAutoRecovery(nowMs)
+        prefs.edit {
+            putInt(KEY_AUTO_RECOVERY_SECONDS, seconds)
+            putLong(activeLastRecoveryKey, nowMs)
+            putLong(activeRecoveryRemainderKey, 0L)
+        }
+    }
+
+    val cooldownMinutes: Int
+        get() {
+            val saved = prefs.getInt(KEY_COOLDOWN_MINUTES, DEFAULT_COOLDOWN_MINUTES)
+            return if (saved in ALLOWED_COOLDOWN_MINUTES) saved else DEFAULT_COOLDOWN_MINUTES
+        }
+
+    val effectiveCooldownMinutes: Int
+        get() = if (isPremiumActive()) cooldownMinutes else DEFAULT_COOLDOWN_MINUTES
+
+    fun updateCooldownMinutes(minutes: Int, nowMs: Long = trustedNowMs()) {
+        if (minutes !in ALLOWED_COOLDOWN_MINUTES || isInCooldown(nowMs)) return
+        prefs.edit { putInt(KEY_COOLDOWN_MINUTES, minutes) }
+    }
+
+    val activeRecoveryEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ACTIVE_RECOVERY_ENABLED, false)
+
+    val isActiveRecoveryEnabled: Boolean
+        get() = isActiveRecoveryUnlocked() && activeRecoveryEnabled
+
+    fun setActiveRecoveryEnabled(enabled: Boolean, nowMs: Long = trustedNowMs()) {
+        if (isInCooldown(nowMs)) return
+        syncAutoRecovery(nowMs)
+        prefs.edit {
+            putBoolean(KEY_ACTIVE_RECOVERY_ENABLED, enabled)
+            putLong(activeLastRecoveryKey, nowMs)
+            putLong(activeRecoveryRemainderKey, 0L)
+        }
+    }
 
     val adRewardSeconds: Int
         get() = if (isTestMode) TEST_LIMIT_SECONDS else AD_REWARD_SECONDS
@@ -580,14 +669,19 @@ class AppPrefs(context: Context) {
             return false
         }
 
+        val intervalMs = if (isActiveRecoveryEnabled) {
+            ACTIVE_RECOVERY_PASSIVE_INTERVAL_MS
+        } else {
+            effectiveAutoRecoverySeconds * 1000L
+        }
         val elapsedAwayMs = nowMs - lastRecoveryMs
         val remainderMs = prefs.getLong(activeRecoveryRemainderKey, 0L).coerceAtLeast(0L)
         val totalMs = elapsedAwayMs + remainderMs
-        val gainedSeconds = (totalMs / AUTO_RECOVERY_INTERVAL_MS).toInt()
+        val gainedSeconds = (totalMs / intervalMs).toInt()
         if (gainedSeconds <= 0) return false
 
         val nextRemaining = minOf(limit, currentRemaining + gainedSeconds)
-        val nextRemainder = if (nextRemaining >= limit) 0L else totalMs % AUTO_RECOVERY_INTERVAL_MS
+        val nextRemainder = if (nextRemaining >= limit) 0L else totalMs % intervalMs
 
         prefs.edit {
             putInt(activeRemainingKey, nextRemaining)
@@ -595,6 +689,46 @@ class AppPrefs(context: Context) {
             putLong(activeRecoveryRemainderKey, nextRemainder)
         }
         return true
+    }
+
+    // Active Recovery: watching a playing excluded YouTube video recovers timer at the selected speed.
+    fun recoverActiveSeconds(elapsedMs: Long = 1000L, nowMs: Long = trustedNowMs()): Boolean {
+        syncCooldown(nowMs)
+        syncPause(nowMs)
+
+        if (!isActiveRecoveryEnabled || cooldownEndAtMs > nowMs || pauseEndAtMs > nowMs) {
+            prefs.edit {
+                putLong(activeLastRecoveryKey, nowMs)
+                putLong(activeRecoveryRemainderKey, 0L)
+            }
+            return false
+        }
+
+        val currentRemaining = remainingSeconds
+        val limit = timerLimitSeconds
+        if (currentRemaining >= limit) {
+            prefs.edit {
+                putLong(activeLastRecoveryKey, nowMs)
+                putLong(activeRecoveryRemainderKey, 0L)
+            }
+            return false
+        }
+
+        val intervalMs = effectiveAutoRecoverySeconds * 1000L
+        val remainderMs = prefs.getLong(activeRecoveryRemainderKey, 0L).coerceAtLeast(0L)
+        val totalMs = remainderMs + elapsedMs.coerceAtLeast(0L)
+        val gainedSeconds = (totalMs / intervalMs).toInt()
+        val nextRemaining = minOf(limit, currentRemaining + gainedSeconds)
+        val nextRemainder = if (nextRemaining >= limit) 0L else totalMs % intervalMs
+
+        prefs.edit {
+            if (nextRemaining != currentRemaining) {
+                putInt(activeRemainingKey, nextRemaining)
+            }
+            putLong(activeLastRecoveryKey, nowMs)
+            putLong(activeRecoveryRemainderKey, nextRemainder)
+        }
+        return gainedSeconds > 0
     }
 
     // Deducts active web app usage (1s normal, 2s Shorts/Reels) and triggers cooldown at zero.
@@ -685,6 +819,10 @@ class AppPrefs(context: Context) {
             if (testLastRecovery > 0L) {
                 putLong(KEY_TEST_LAST_RECOVERY_MS, testLastRecovery + shiftMs)
             }
+            val previewStart = prefs.getLong(KEY_PREMIUM_PREVIEW_STARTED_MS, 0L)
+            if (previewStart > 0L) {
+                putLong(KEY_PREMIUM_PREVIEW_STARTED_MS, previewStart + shiftMs)
+            }
             val rawAds = prefs.getString(KEY_AD_REWARD_TIMESTAMPS, null).orEmpty()
             if (rawAds.isNotEmpty()) {
                 val shifted = rawAds.split(',')
@@ -728,10 +866,24 @@ class AppPrefs(context: Context) {
         private const val KEY_GUIDE_DONE_SHIELD = "guide_done_shield"
         private const val KEY_GUIDE_DONE_HOME = "guide_done_home"
         private const val KEY_GUIDE_AUTO_SWIPED = "guide_auto_swiped"
+        private const val KEY_PREMIUM_SUBSCRIBED = "premium_subscribed"
+        private const val KEY_PREMIUM_PREVIEW_STARTED_MS = "premium_preview_started_ms"
+        private const val KEY_AUTO_RECOVERY_SECONDS = "auto_recovery_seconds"
+        private const val KEY_COOLDOWN_MINUTES = "cooldown_minutes"
+        private const val KEY_ACTIVE_RECOVERY_ENABLED = "active_recovery_enabled"
 
-        private const val GUIDE_DURATION_MS = 24L * 60 * 60 * 1000
+        private const val DAY_MS = 24L * 60 * 60 * 1000
+        private const val GUIDE_DURATION_MS = DAY_MS
+        private const val PREVIEW_DURATION_MS = 7L * DAY_MS
 
-        const val MAX_EXCLUDED_CHANNELS = 3
+        const val MAX_EXCLUDED_CHANNELS_FREE = 3
+        const val MAX_EXCLUDED_CHANNELS_PREMIUM = 10
+        const val DEFAULT_AUTO_RECOVERY_SECONDS = 2
+        const val DEFAULT_COOLDOWN_MINUTES = 5
+        const val ACTIVE_RECOVERY_PASSIVE_SECONDS = 8
+        private const val ACTIVE_RECOVERY_PASSIVE_INTERVAL_MS = ACTIVE_RECOVERY_PASSIVE_SECONDS * 1000L
+        val ALLOWED_AUTO_RECOVERY_SECONDS = listOf(2, 3, 4)
+        val ALLOWED_COOLDOWN_MINUTES = listOf(5, 15, 30)
         const val MIN_VIDEO_SPEED = 0.25f
         const val MAX_VIDEO_SPEED = 3.0f
         const val VIDEO_SPEED_STEP = 0.25f
@@ -753,9 +905,7 @@ class AppPrefs(context: Context) {
         const val MAX_ADS_PER_WINDOW = 2
         private const val AD_LIMIT_WINDOW_MS = 10 * 60_000L
         private const val TEST_COOLDOWN_SECONDS = 10
-        private const val NORMAL_COOLDOWN_SECONDS = 5 * 60
         private const val NORMAL_RECOVERY_SECONDS = 30 * 60
-        private const val AUTO_RECOVERY_INTERVAL_MS = 2_000L
         private const val DEDUP_WINDOW_MS = 850L
 
         private val activeWebApps = mutableMapOf<Int, Boolean>()
@@ -784,7 +934,12 @@ class AppPrefs(context: Context) {
                 key == KEY_TEST_COOLDOWN_END_MS ||
                 key == KEY_PAUSE_END_MS ||
                 key == KEY_TIMER_LIMIT ||
-                key == KEY_EXCLUDED_CHANNELS
+                key == KEY_EXCLUDED_CHANNELS ||
+                key == KEY_PREMIUM_SUBSCRIBED ||
+                key == KEY_PREMIUM_PREVIEW_STARTED_MS ||
+                key == KEY_AUTO_RECOVERY_SECONDS ||
+                key == KEY_COOLDOWN_MINUTES ||
+                key == KEY_ACTIVE_RECOVERY_ENABLED
         }
     }
 }
