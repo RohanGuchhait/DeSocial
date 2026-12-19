@@ -13,12 +13,10 @@ object RecommendedFilters {
         "rd_remove_for_you",
         "rd_remove_suggestions",
         "rd_remove_games",
-        "rd_remove_join",
     )
 
     val twitter = setOf(
         "tw_remove_engagement",
-        "tw_remove_for_you",
         "tw_remove_threads",
     )
 

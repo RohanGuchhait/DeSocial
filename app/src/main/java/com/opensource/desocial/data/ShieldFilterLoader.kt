@@ -144,13 +144,100 @@ object ShieldFilterLoader {
         return "$source\nif (window.__desocialContentBlocker) { window.__desocialContentBlocker.sync($configJson); }"
     }
 
+    fun buildYouTubeChannelWatcherScript(): String {
+        return """
+            (function() {
+                if (window.__desocialChannelWatcher) {
+                    window.__desocialChannelWatcher.check();
+                    return;
+                }
+
+                var lastKey = null;
+
+                function getWatchVideoId() {
+                    if (location.pathname !== '/watch') return '';
+                    try {
+                        return new URLSearchParams(location.search).get('v') || '';
+                    } catch (e) {
+                        var m = location.search.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+                        return m ? m[1] : '';
+                    }
+                }
+
+                function report(videoId, cid, handle, name) {
+                    var key = videoId + '|' + cid + '|' + handle + '|' + name;
+                    if (key === lastKey) return;
+                    lastKey = key;
+                    if (window.DeSocialTimer && typeof window.DeSocialTimer.onChannelChanged === 'function') {
+                        window.DeSocialTimer.onChannelChanged(videoId, cid, handle, name);
+                    }
+                }
+
+                function check() {
+                    var videoId = getWatchVideoId();
+                    if (!videoId) {
+                        report('', '', '', '');
+                        return;
+                    }
+
+                    var cid = '';
+                    var handle = '';
+                    var name = '';
+
+                    try {
+                        var pr = window.ytInitialPlayerResponse;
+                        var vd = pr && pr.videoDetails;
+                        if (vd && vd.videoId === videoId) {
+                            if (vd.channelId) cid = String(vd.channelId);
+                            if (vd.author) name = String(vd.author);
+                        }
+                    } catch (e) {}
+
+                    var ownerRoot = document.querySelector(
+                        'ytm-slim-owner-renderer, ytm-video-owner-renderer, .slim-owner-icon-and-title, ytd-video-owner-renderer'
+                    );
+                    if (ownerRoot) {
+                        var links = ownerRoot.querySelectorAll('a[href]');
+                        for (var i = 0; i < links.length; i++) {
+                            var href = links[i].getAttribute('href') || '';
+                            if (!handle) {
+                                var hm = href.match(/\/@([a-zA-Z0-9_.-]+)/);
+                                if (hm) handle = '@' + hm[1];
+                            }
+                            if (!cid) {
+                                var cm = href.match(/\/channel\/(UC[a-zA-Z0-9_-]{22})/i);
+                                if (cm) cid = cm[1];
+                            }
+                        }
+                        if (!name) {
+                            var nameEl = ownerRoot.querySelector(
+                                '.slim-owner-channel-name, ytm-channel-name, #channel-name, a[href^="/@"], a[href^="/channel/"]'
+                            );
+                            if (nameEl && nameEl.textContent) {
+                                name = nameEl.textContent.trim();
+                            }
+                        }
+                    }
+
+                    report(videoId, cid, handle, name);
+                }
+
+                window.__desocialChannelWatcher = { check: check };
+                window.addEventListener('yt-navigate-finish', check, true);
+                window.addEventListener('popstate', check, true);
+                setInterval(check, 800);
+                check();
+            })();
+        """.trimIndent()
+    }
+
     fun buildVideoSpeedScript(enabled: Boolean, speed: Float): String {
         val safeSpeed = String.format(
             Locale.US,
             "%.2f",
-            speed.coerceIn(ShieldFilters.MIN_VIDEO_SPEED, ShieldFilters.MAX_VIDEO_SPEED),
+            speed.coerceIn(AppPrefs.MIN_VIDEO_SPEED, AppPrefs.MAX_VIDEO_SPEED),
         )
-        val speedLabel = JSONObject.quote(ShieldFilters.formatSpeed(speed))
+        val speedLabel = JSONObject.quote(AppPrefs.formatVideoSpeed(speed))
         return """
             (function() {
                 var STORAGE_KEY = '__desocial_speed_paused';
@@ -545,22 +632,25 @@ object ShieldFilterLoader {
                         }
                     }, true);
 
-                    if (typeof MutationObserver !== 'undefined' && document.documentElement) {
-                        var observer = new MutationObserver(function(mutations) {
-                            if (!ctrl.enabled) return;
-                            for (var i = 0; i < mutations.length; i++) {
-                                var added = mutations[i].addedNodes;
-                                for (var j = 0; j < added.length; j++) {
-                                    var node = added[j];
-                                    if (node.nodeType !== 1) continue;
-                                    forEachVideo(node, function(v) {
-                                        watchVideo(v);
-                                        if (!ctrl.paused) applyVideoRate(v);
-                                    });
+                    if (typeof MutationObserver !== 'undefined') {
+                        var root = document.documentElement || document;
+                        if (root) {
+                            var observer = new MutationObserver(function(mutations) {
+                                if (!ctrl.enabled) return;
+                                for (var i = 0; i < mutations.length; i++) {
+                                    var added = mutations[i].addedNodes;
+                                    for (var j = 0; j < added.length; j++) {
+                                        var node = added[j];
+                                        if (node.nodeType !== 1) continue;
+                                        forEachVideo(node, function(v) {
+                                            watchVideo(v);
+                                            if (!ctrl.paused) applyVideoRate(v);
+                                        });
+                                    }
                                 }
-                            }
-                        });
-                        observer.observe(document.documentElement, { childList: true, subtree: true });
+                            });
+                            observer.observe(root, { childList: true, subtree: true });
+                        }
                     }
                 }
 

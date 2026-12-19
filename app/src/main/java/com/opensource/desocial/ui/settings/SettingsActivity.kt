@@ -5,16 +5,30 @@ import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.ImageViewCompat
+import kotlin.math.roundToInt
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
@@ -36,6 +50,7 @@ class SettingsActivity : AppCompatActivity() {
     private var updatingSwitch = false
     private var aboutTapCount = 0
     private var activeToast: Toast? = null
+    private var activeSpeedPopup: PopupWindow? = null
     private var syncSpinAnimator: ObjectAnimator? = null
     private val handler = Handler(Looper.getMainLooper())
     private val filterSyncListener: (FilterSyncState) -> Unit = { state ->
@@ -95,6 +110,20 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(Intent(this, WebsiteDataActivity::class.java))
         }
 
+        binding.rowVideoSpeed.setOnClickListener {
+            binding.switchVideoSpeed.toggle()
+        }
+
+        binding.switchVideoSpeed.setOnCheckedChangeListener { _, isChecked ->
+            if (updatingSwitch) return@setOnCheckedChangeListener
+            prefs.videoSpeedEnabled = isChecked
+            renderVideoSpeedRow()
+        }
+
+        binding.chipVideoSpeed.setOnClickListener { anchor ->
+            showSpeedStepper(anchor)
+        }
+
         binding.rowSimpleView.setOnClickListener {
             binding.switchSimpleView.toggle()
         }
@@ -148,9 +177,7 @@ class SettingsActivity : AppCompatActivity() {
                 showCooldownLockedToast()
                 return@setOnCheckedChangeListener
             }
-            prefs.updateTimerLimitSeconds(
-                if (isChecked) AppPrefs.TEST_LIMIT_SECONDS else AppPrefs.DEFAULT_LIMIT_SECONDS,
-            )
+            prefs.setTestMode(isChecked)
             renderTestTimerState()
         }
 
@@ -183,6 +210,7 @@ class SettingsActivity : AppCompatActivity() {
 
         renderThemeTile()
         renderOpenInAppPromptsTile()
+        renderVideoSpeedRow()
         renderDeveloperOptions()
         renderAboutSection()
     }
@@ -199,6 +227,8 @@ class SettingsActivity : AppCompatActivity() {
         super.onStop()
         prefs.unregisterListener(prefsListener)
         FilterSync.removeListener(filterSyncListener)
+        activeSpeedPopup?.dismiss()
+        activeSpeedPopup = null
         stopSyncSpin()
         handler.removeCallbacks(statusRefresh)
     }
@@ -286,6 +316,131 @@ class SettingsActivity : AppCompatActivity() {
         )
     }
 
+    private fun renderVideoSpeedRow() {
+        val enabled = prefs.videoSpeedEnabled
+        updatingSwitch = true
+        binding.switchVideoSpeed.isChecked = enabled
+        updatingSwitch = false
+        binding.txtVideoSpeed.text = AppPrefs.formatVideoSpeed(prefs.videoSpeed)
+        binding.chipVideoSpeed.alpha = if (enabled) 1f else 0.55f
+    }
+
+    private fun showSpeedStepper(anchor: View) {
+        activeSpeedPopup?.dismiss()
+        val mediumTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val arrowHeight = dpToPx(32f)
+        val centerHeight = maxOf(anchor.height, dpToPx(28f))
+        val popupWidth = maxOf(anchor.width, dpToPx(64f))
+        val popupHeight = arrowHeight * 2 + centerHeight
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+
+        val card = MaterialCardView(this).apply {
+            setCardBackgroundColor(ContextCompat.getColor(this@SettingsActivity, R.color.surface_tonal))
+            radius = dpToPx(16f).toFloat()
+            cardElevation = dpToPx(6f).toFloat()
+            strokeWidth = 0
+            layoutParams = ViewGroup.LayoutParams(popupWidth, popupHeight)
+            addView(content)
+        }
+
+        fun createArrowButton(rotationDeg: Float): FrameLayout {
+            val icon = ImageView(this).apply {
+                setImageResource(R.drawable.ic_chevron_right)
+                rotation = rotationDeg
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                ImageViewCompat.setImageTintList(
+                    this,
+                    ContextCompat.getColorStateList(this@SettingsActivity, R.color.text_primary),
+                )
+                layoutParams = FrameLayout.LayoutParams(dpToPx(16f), dpToPx(16f), Gravity.CENTER)
+            }
+            return FrameLayout(this).apply {
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    arrowHeight,
+                )
+                addView(icon)
+            }
+        }
+
+        val btnUp = createArrowButton(-90f)
+        val btnDown = createArrowButton(90f)
+        val txtValue = TextView(this).apply {
+            textSize = 12f
+            typeface = mediumTypeface
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                centerHeight,
+            )
+        }
+
+        val popup = PopupWindow(card, popupWidth, popupHeight, true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
+            elevation = dpToPx(6f).toFloat()
+        }
+
+        var currentSpeed = prefs.videoSpeed
+
+        fun syncStepper() {
+            txtValue.text = AppPrefs.formatVideoSpeed(currentSpeed)
+            val canIncrease = currentSpeed < AppPrefs.MAX_VIDEO_SPEED - 0.001f
+            val canDecrease = currentSpeed > AppPrefs.MIN_VIDEO_SPEED + 0.001f
+            btnUp.isEnabled = canIncrease
+            btnUp.alpha = if (canIncrease) 1f else 0.3f
+            btnDown.isEnabled = canDecrease
+            btnDown.alpha = if (canDecrease) 1f else 0.3f
+        }
+
+        fun stepBy(delta: Float) {
+            val stepped = (((currentSpeed + delta) * 4f).roundToInt() / 4f)
+                .coerceIn(AppPrefs.MIN_VIDEO_SPEED, AppPrefs.MAX_VIDEO_SPEED)
+            if (stepped == currentSpeed) return
+            currentSpeed = stepped
+            prefs.videoSpeed = stepped
+            renderVideoSpeedRow()
+            syncStepper()
+        }
+
+        btnUp.setOnClickListener { stepBy(AppPrefs.VIDEO_SPEED_STEP) }
+        btnDown.setOnClickListener { stepBy(-AppPrefs.VIDEO_SPEED_STEP) }
+        txtValue.setOnClickListener { popup.dismiss() }
+        syncStepper()
+
+        content.addView(btnUp)
+        content.addView(txtValue)
+        content.addView(btnDown)
+
+        card.pivotX = popupWidth / 2f
+        card.pivotY = popupHeight / 2f
+        card.scaleY = 0.45f
+        card.alpha = 0f
+
+        activeSpeedPopup = popup
+        popup.setOnDismissListener {
+            if (activeSpeedPopup === popup) activeSpeedPopup = null
+        }
+        popup.showAsDropDown(anchor, 0, -(popupHeight + anchor.height) / 2)
+        card.animate()
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(140L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
     private fun renderTestTimerState() {
         val locked = prefs.isInCooldown()
         updatingSwitch = true
@@ -362,7 +517,7 @@ class SettingsActivity : AppCompatActivity() {
         prefs.simpleView = false
         prefs.clearSync = false
         if (prefs.isTestMode && !prefs.isInCooldown()) {
-            prefs.updateTimerLimitSeconds(AppPrefs.DEFAULT_LIMIT_SECONDS)
+            prefs.setTestMode(false)
         }
         showToast(getString(R.string.dev_mode_disabled))
         renderDeveloperOptions()

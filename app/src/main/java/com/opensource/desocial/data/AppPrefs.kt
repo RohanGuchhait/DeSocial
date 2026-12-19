@@ -3,7 +3,23 @@ package com.opensource.desocial.data
 import android.content.Context
 import androidx.core.content.edit
 import com.opensource.desocial.model.RecommendedFilters
-import com.opensource.desocial.model.ShieldFilters
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+data class ExcludedChannel(
+    val id: String,
+    val display: String,
+    val channelId: String = "",
+    val handle: String = "",
+    val name: String = "",
+)
+
+data class AddExcludedChannelsResult(
+    val addedCount: Int,
+    val hitLimit: Boolean = false,
+    val locked: Boolean = false,
+)
 
 enum class WebsiteThemeMode(val key: String) {
     SYSTEM("system"),
@@ -80,23 +96,185 @@ class AppPrefs(context: Context) {
         prefs.edit { putBoolean("$KEY_SHIELD_ADVANCE_PREFIX$filterId", advance) }
     }
 
-    fun getFilterSpeed(filterId: String): Float {
-        return prefs.getFloat(
-            "$KEY_SHIELD_SPEED_PREFIX$filterId",
-            ShieldFilters.DEFAULT_VIDEO_SPEED,
+    var videoSpeedEnabled: Boolean
+        get() = prefs.getBoolean(KEY_VIDEO_SPEED_ENABLED, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_VIDEO_SPEED_ENABLED, value) }
+        }
+
+    var videoSpeed: Float
+        get() = prefs.getFloat(KEY_VIDEO_SPEED, DEFAULT_VIDEO_SPEED)
+            .coerceIn(MIN_VIDEO_SPEED, MAX_VIDEO_SPEED)
+        set(value) {
+            prefs.edit { putFloat(KEY_VIDEO_SPEED, value.coerceIn(MIN_VIDEO_SPEED, MAX_VIDEO_SPEED)) }
+        }
+
+    fun getExcludedChannels(): List<ExcludedChannel> {
+        val raw = prefs.getString(KEY_EXCLUDED_CHANNELS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val display = obj.optString("display").trim()
+                    if (id.isEmpty() && display.isEmpty()) continue
+                    add(
+                        ExcludedChannel(
+                            id = id.ifEmpty { display.lowercase() },
+                            display = display.ifEmpty { id },
+                            channelId = obj.optString("channelId").trim(),
+                            handle = obj.optString("handle").trim(),
+                            name = obj.optString("name").trim(),
+                        ),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun addExcludedChannels(rawInputs: List<String>): AddExcludedChannelsResult {
+        if (isInCooldown()) return AddExcludedChannelsResult(addedCount = 0, locked = true)
+        if (rawInputs.isEmpty()) return AddExcludedChannelsResult(addedCount = 0)
+
+        val current = getExcludedChannels().toMutableList()
+        val ids = HashSet<String>(current.size * 2)
+        val channelIds = HashSet<String>(current.size * 2)
+        val handles = HashSet<String>(current.size * 2)
+        val displays = HashSet<String>(current.size * 2)
+        for (item in current) {
+            ids.add(item.id.lowercase())
+            if (item.channelId.isNotEmpty()) channelIds.add(item.channelId.lowercase())
+            if (item.handle.isNotEmpty()) handles.add(item.handle.lowercase())
+            if (item.display.isNotEmpty()) displays.add(item.display.lowercase())
+        }
+
+        val toAdd = ArrayList<ExcludedChannel>()
+        var hitLimit = false
+        for (raw in rawInputs) {
+            val entry = parseExcludedChannel(raw) ?: continue
+            val key = entry.id.lowercase()
+            val cidKey = entry.channelId.lowercase()
+            val handleKey = entry.handle.lowercase()
+            val displayKey = entry.display.lowercase()
+
+            val exists = key in ids ||
+                (cidKey.isNotEmpty() && cidKey in channelIds) ||
+                (handleKey.isNotEmpty() && handleKey in handles) ||
+                (displayKey.isNotEmpty() && displayKey in displays)
+            if (exists) continue
+
+            if (current.size + toAdd.size >= MAX_EXCLUDED_CHANNELS) {
+                hitLimit = true
+                break
+            }
+
+            ids.add(key)
+            if (cidKey.isNotEmpty()) channelIds.add(cidKey)
+            if (handleKey.isNotEmpty()) handles.add(handleKey)
+            if (displayKey.isNotEmpty()) displays.add(displayKey)
+            toAdd.add(entry)
+        }
+
+        if (toAdd.isNotEmpty()) {
+            current.addAll(0, toAdd.asReversed())
+            saveExcludedChannels(current)
+        }
+        return AddExcludedChannelsResult(addedCount = toAdd.size, hitLimit = hitLimit)
+    }
+
+    fun removeExcludedChannel(id: String) {
+        if (isInCooldown()) return
+        val updated = getExcludedChannels().filterNot { it.id.equals(id, ignoreCase = true) }
+        saveExcludedChannels(updated)
+    }
+
+    fun isChannelExcluded(channelId: String, handle: String, name: String): Boolean {
+        val excluded = getExcludedChannels()
+        if (excluded.isEmpty()) return false
+        val cid = channelId.trim().lowercase()
+        val normalizedHandle = normalizeHandle(handle)
+        val trimmedName = name.trim().lowercase()
+        val nameAsHandle = if (trimmedName.isNotEmpty()) {
+            "@${trimmedName.replace(Regex("\\s+"), "")}"
+        } else {
+            ""
+        }
+
+        return excluded.any { item ->
+            val itemCid = item.channelId.lowercase()
+            val itemHandle = normalizeHandle(item.handle)
+            val itemName = item.name.lowercase()
+            val itemDisplay = item.display.lowercase()
+
+            (cid.isNotEmpty() && (itemCid == cid || item.id.lowercase() == cid)) ||
+                (normalizedHandle.isNotEmpty() && (itemHandle == normalizedHandle || itemDisplay == normalizedHandle)) ||
+                (trimmedName.isNotEmpty() && (itemName == trimmedName || itemDisplay == trimmedName)) ||
+                (nameAsHandle.isNotEmpty() && itemHandle == nameAsHandle)
+        }
+    }
+
+    private fun saveExcludedChannels(list: List<ExcludedChannel>) {
+        val arr = JSONArray()
+        for ((id, display, channelId, handle, name) in list) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", id)
+                    put("display", display)
+                    put("channelId", channelId)
+                    put("handle", handle)
+                    put("name", name)
+                },
+            )
+        }
+        prefs.edit { putString(KEY_EXCLUDED_CHANNELS, arr.toString()) }
+    }
+
+    private fun parseExcludedChannel(rawInput: String): ExcludedChannel? {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return null
+
+        var channelId = ""
+        var handle = ""
+        var name = ""
+
+        val urlChannelMatch = Regex("/channel/(UC[a-zA-Z0-9_-]{22})", RegexOption.IGNORE_CASE).find(trimmed)
+        val urlHandleMatch = Regex("/@([a-zA-Z0-9_.-]+)").find(trimmed)
+
+        when {
+            urlChannelMatch != null -> channelId = urlChannelMatch.groupValues[1]
+            urlHandleMatch != null -> handle = "@${urlHandleMatch.groupValues[1]}"
+            trimmed.startsWith("UC") && trimmed.length == 24 -> channelId = trimmed
+            trimmed.startsWith("@") -> handle = trimmed.split(Regex("[\\s/?#]"))[0]
+            else -> {
+                name = trimmed
+                handle = "@${trimmed.lowercase().replace(Regex("\\s+"), "")}"
+            }
+        }
+
+        val display = when {
+            handle.isNotEmpty() -> handle
+            channelId.isNotEmpty() -> channelId
+            else -> name
+        }
+        if (display.isEmpty()) return null
+        val primaryId = channelId.ifEmpty { display.lowercase() }
+        return ExcludedChannel(
+            id = primaryId,
+            display = display,
+            channelId = channelId,
+            handle = handle,
+            name = name,
         )
     }
 
-    fun setFilterSpeed(filterId: String, speed: Float) {
-        prefs.edit { putFloat("$KEY_SHIELD_SPEED_PREFIX$filterId", speed) }
+    private fun normalizeHandle(raw: String): String {
+        val trimmed = raw.trim().lowercase()
+        if (trimmed.isEmpty()) return ""
+        return if (trimmed.startsWith("@")) trimmed else "@$trimmed"
     }
-
-    var excludeYouTube: Boolean
-        get() = prefs.getBoolean(KEY_EXCLUDE_YOUTUBE, false)
-        set(value) {
-            if (isInCooldown()) return
-            prefs.edit { putBoolean(KEY_EXCLUDE_YOUTUBE, value) }
-        }
 
     var developerMode: Boolean
         get() = prefs.getBoolean(KEY_DEVELOPER_MODE, false)
@@ -205,12 +383,57 @@ class AppPrefs(context: Context) {
         prefs.edit { remove(KEY_VISITED_OTHER_HOSTS) }
     }
 
+    val isTestMode: Boolean
+        get() = prefs.getBoolean(KEY_TEST_TIMER_ENABLED, false)
+
+    fun setTestMode(enabled: Boolean, nowMs: Long = trustedNowMs()) {
+        if (enabled) {
+            // Sync real timer recovery before entering test mode so its remaining time is preserved.
+            if (!isTestMode) {
+                syncAutoRecovery(nowMs)
+            }
+            prefs.edit {
+                putBoolean(KEY_TEST_TIMER_ENABLED, true)
+                putInt(KEY_TEST_REMAINING_SECONDS, TEST_LIMIT_SECONDS)
+                putLong(KEY_TEST_COOLDOWN_END_MS, 0L)
+                putLong(KEY_TEST_LAST_RECOVERY_MS, nowMs)
+                putLong(KEY_TEST_RECOVERY_REMAINDER_MS, 0L)
+            }
+        } else {
+            prefs.edit {
+                putBoolean(KEY_TEST_TIMER_ENABLED, false)
+                putLong(KEY_TEST_COOLDOWN_END_MS, 0L)
+                putLong(KEY_LAST_RECOVERY_MS, nowMs)
+                putLong(KEY_RECOVERY_REMAINDER_MS, 0L)
+            }
+        }
+    }
+
+    private val activeRemainingKey: String
+        get() = if (isTestMode) KEY_TEST_REMAINING_SECONDS else KEY_REMAINING_SECONDS
+
+    private val activeCooldownKey: String
+        get() = if (isTestMode) KEY_TEST_COOLDOWN_END_MS else KEY_COOLDOWN_END_MS
+
+    private val activeLastRecoveryKey: String
+        get() = if (isTestMode) KEY_TEST_LAST_RECOVERY_MS else KEY_LAST_RECOVERY_MS
+
+    private val activeRecoveryRemainderKey: String
+        get() = if (isTestMode) KEY_TEST_RECOVERY_REMAINDER_MS else KEY_RECOVERY_REMAINDER_MS
+
     val timerLimitSeconds: Int
-        get() = prefs.getInt(KEY_TIMER_LIMIT, DEFAULT_LIMIT_SECONDS)
+        get() = if (isTestMode) {
+            TEST_LIMIT_SECONDS
+        } else {
+            prefs.getInt(KEY_TIMER_LIMIT, DEFAULT_LIMIT_SECONDS).coerceAtMost(MAX_LIMIT_SECONDS)
+        }
 
     fun updateTimerLimitSeconds(newLimitSeconds: Int) {
         val nowMs = trustedNowMs()
         if (isInCooldown(nowMs)) return
+        if (isTestMode) {
+            setTestMode(false, nowMs)
+        }
         syncAutoRecovery(nowMs)
         val currentRemaining = remainingSeconds
         val clamped = minOf(currentRemaining, newLimitSeconds)
@@ -224,25 +447,26 @@ class AppPrefs(context: Context) {
 
     val remainingSeconds: Int
         get() {
-            if (!prefs.contains(KEY_REMAINING_SECONDS)) {
+            val key = activeRemainingKey
+            if (!prefs.contains(key)) {
                 return timerLimitSeconds
             }
-            return prefs.getInt(KEY_REMAINING_SECONDS, timerLimitSeconds).coerceAtLeast(0)
+            return prefs.getInt(key, timerLimitSeconds).coerceAtLeast(0)
         }
-
-    val isTestMode: Boolean
-        get() = timerLimitSeconds == TEST_LIMIT_SECONDS
 
     val cooldownDurationSeconds: Int
         get() = if (isTestMode) TEST_COOLDOWN_SECONDS else NORMAL_COOLDOWN_SECONDS
+
+    val adRewardSeconds: Int
+        get() = if (isTestMode) TEST_LIMIT_SECONDS else AD_REWARD_SECONDS
 
     private val recoverySeconds: Int
         get() = if (isTestMode) TEST_LIMIT_SECONDS else NORMAL_RECOVERY_SECONDS
 
     private var cooldownEndAtMs: Long
-        get() = prefs.getLong(KEY_COOLDOWN_END_MS, 0L)
+        get() = prefs.getLong(activeCooldownKey, 0L)
         set(value) {
-            prefs.edit { putLong(KEY_COOLDOWN_END_MS, value) }
+            prefs.edit { putLong(activeCooldownKey, value) }
         }
 
     private var pauseEndAtMs: Long
@@ -319,23 +543,23 @@ class AppPrefs(context: Context) {
         val endMs = cooldownEndAtMs
         if (endMs !in 1L..nowMs) return false
         prefs.edit {
-            putLong(KEY_COOLDOWN_END_MS, 0L)
-            putInt(KEY_REMAINING_SECONDS, recoverySeconds)
-            putLong(KEY_LAST_RECOVERY_MS, endMs)
-            putLong(KEY_RECOVERY_REMAINDER_MS, 0L)
+            putLong(activeCooldownKey, 0L)
+            putInt(activeRemainingKey, recoverySeconds)
+            putLong(activeLastRecoveryKey, endMs)
+            putLong(activeRecoveryRemainderKey, 0L)
         }
         return true
     }
 
-    // Auto Recovery: gains 1 second for every 3 seconds away when no consuming web app is active.
+    // Auto Recovery: gains 1 second for every 2 seconds away when no consuming web app is active.
     fun syncAutoRecovery(nowMs: Long = trustedNowMs()): Boolean {
         syncCooldown(nowMs)
         syncPause(nowMs)
 
         if (cooldownEndAtMs > nowMs || pauseEndAtMs > nowMs || hasActiveConsumingWebApp()) {
             prefs.edit {
-                putLong(KEY_LAST_RECOVERY_MS, nowMs)
-                putLong(KEY_RECOVERY_REMAINDER_MS, 0L)
+                putLong(activeLastRecoveryKey, nowMs)
+                putLong(activeRecoveryRemainderKey, 0L)
             }
             return false
         }
@@ -344,20 +568,20 @@ class AppPrefs(context: Context) {
         val limit = timerLimitSeconds
         if (currentRemaining >= limit) {
             prefs.edit {
-                putLong(KEY_LAST_RECOVERY_MS, nowMs)
-                putLong(KEY_RECOVERY_REMAINDER_MS, 0L)
+                putLong(activeLastRecoveryKey, nowMs)
+                putLong(activeRecoveryRemainderKey, 0L)
             }
             return false
         }
 
-        val lastRecoveryMs = prefs.getLong(KEY_LAST_RECOVERY_MS, 0L)
+        val lastRecoveryMs = prefs.getLong(activeLastRecoveryKey, 0L)
         if (lastRecoveryMs !in 1L..<nowMs) {
-            prefs.edit { putLong(KEY_LAST_RECOVERY_MS, nowMs) }
+            prefs.edit { putLong(activeLastRecoveryKey, nowMs) }
             return false
         }
 
         val elapsedAwayMs = nowMs - lastRecoveryMs
-        val remainderMs = prefs.getLong(KEY_RECOVERY_REMAINDER_MS, 0L).coerceAtLeast(0L)
+        val remainderMs = prefs.getLong(activeRecoveryRemainderKey, 0L).coerceAtLeast(0L)
         val totalMs = elapsedAwayMs + remainderMs
         val gainedSeconds = (totalMs / AUTO_RECOVERY_INTERVAL_MS).toInt()
         if (gainedSeconds <= 0) return false
@@ -366,9 +590,9 @@ class AppPrefs(context: Context) {
         val nextRemainder = if (nextRemaining >= limit) 0L else totalMs % AUTO_RECOVERY_INTERVAL_MS
 
         prefs.edit {
-            putInt(KEY_REMAINING_SECONDS, nextRemaining)
-            putLong(KEY_LAST_RECOVERY_MS, nowMs)
-            putLong(KEY_RECOVERY_REMAINDER_MS, nextRemainder)
+            putInt(activeRemainingKey, nextRemaining)
+            putLong(activeLastRecoveryKey, nowMs)
+            putLong(activeRecoveryRemainderKey, nextRemainder)
         }
         return true
     }
@@ -398,18 +622,18 @@ class AppPrefs(context: Context) {
         if (next == 0) {
             val endAt = nowMs + cooldownDurationSeconds * 1000L
             prefs.edit {
-                putInt(KEY_REMAINING_SECONDS, 0)
-                putLong(KEY_COOLDOWN_END_MS, endAt)
-                putLong(KEY_LAST_RECOVERY_MS, nowMs)
-                putLong(KEY_RECOVERY_REMAINDER_MS, 0L)
+                putInt(activeRemainingKey, 0)
+                putLong(activeCooldownKey, endAt)
+                putLong(activeLastRecoveryKey, nowMs)
+                putLong(activeRecoveryRemainderKey, 0L)
             }
             return true
         }
 
         prefs.edit {
-            putInt(KEY_REMAINING_SECONDS, next)
-            putLong(KEY_LAST_RECOVERY_MS, nowMs)
-            putLong(KEY_RECOVERY_REMAINDER_MS, 0L)
+            putInt(activeRemainingKey, next)
+            putLong(activeLastRecoveryKey, nowMs)
+            putLong(activeRecoveryRemainderKey, 0L)
         }
         return false
     }
@@ -418,14 +642,14 @@ class AppPrefs(context: Context) {
         return recentAdTimestamps(nowMs).size < MAX_ADS_PER_WINDOW
     }
 
-    fun grantAdRewardSeconds(extraSeconds: Int = AD_REWARD_SECONDS, nowMs: Long = trustedNowMs()) {
+    fun grantAdRewardSeconds(extraSeconds: Int = adRewardSeconds, nowMs: Long = trustedNowMs()) {
         val next = remainingSeconds + extraSeconds
         val updatedTimestamps = recentAdTimestamps(nowMs) + nowMs
         prefs.edit {
-            putLong(KEY_COOLDOWN_END_MS, 0L)
-            putInt(KEY_REMAINING_SECONDS, next)
-            putLong(KEY_LAST_RECOVERY_MS, nowMs)
-            putLong(KEY_RECOVERY_REMAINDER_MS, 0L)
+            putLong(activeCooldownKey, 0L)
+            putInt(activeRemainingKey, next)
+            putLong(activeLastRecoveryKey, nowMs)
+            putLong(activeRecoveryRemainderKey, 0L)
             putString(KEY_AD_REWARD_TIMESTAMPS, updatedTimestamps.joinToString(","))
         }
     }
@@ -453,6 +677,14 @@ class AppPrefs(context: Context) {
             if (lastRecovery > 0L) {
                 putLong(KEY_LAST_RECOVERY_MS, lastRecovery + shiftMs)
             }
+            val testCooldownEnd = prefs.getLong(KEY_TEST_COOLDOWN_END_MS, 0L)
+            if (testCooldownEnd > 0L) {
+                putLong(KEY_TEST_COOLDOWN_END_MS, testCooldownEnd + shiftMs)
+            }
+            val testLastRecovery = prefs.getLong(KEY_TEST_LAST_RECOVERY_MS, 0L)
+            if (testLastRecovery > 0L) {
+                putLong(KEY_TEST_LAST_RECOVERY_MS, testLastRecovery + shiftMs)
+            }
             val rawAds = prefs.getString(KEY_AD_REWARD_TIMESTAMPS, null).orEmpty()
             if (rawAds.isNotEmpty()) {
                 val shifted = rawAds.split(',')
@@ -468,7 +700,7 @@ class AppPrefs(context: Context) {
         private const val PREFS_NAME = "desocial_prefs"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_ENABLED_PLATFORMS = "enabled_platforms"
-        private const val KEY_EXCLUDE_YOUTUBE = "exclude_youtube"
+        private const val KEY_EXCLUDED_CHANNELS = "excluded_youtube_channels"
         private const val KEY_DEVELOPER_MODE = "developer_mode"
         private const val KEY_SIMPLE_VIEW = "simple_view"
         private const val KEY_CLEAR_SYNC = "clear_sync"
@@ -477,6 +709,11 @@ class AppPrefs(context: Context) {
         private const val KEY_TIMER_LIMIT = "timer_limit_seconds"
         private const val KEY_REMAINING_SECONDS = "remaining_seconds"
         private const val KEY_COOLDOWN_END_MS = "cooldown_end_ms"
+        private const val KEY_TEST_TIMER_ENABLED = "test_timer_enabled"
+        private const val KEY_TEST_REMAINING_SECONDS = "test_remaining_seconds"
+        private const val KEY_TEST_COOLDOWN_END_MS = "test_cooldown_end_ms"
+        private const val KEY_TEST_LAST_RECOVERY_MS = "test_last_recovery_ms"
+        private const val KEY_TEST_RECOVERY_REMAINDER_MS = "test_recovery_remainder_ms"
         private const val KEY_PAUSE_END_MS = "pause_end_ms"
         private const val KEY_PAUSE_MODE = "pause_mode"
         private const val KEY_LAST_RECOVERY_MS = "last_recovery_ms"
@@ -484,7 +721,8 @@ class AppPrefs(context: Context) {
         private const val KEY_AD_REWARD_TIMESTAMPS = "ad_reward_timestamps"
         private const val KEY_SHIELD_ENABLED_PREFIX = "shield_enabled_"
         private const val KEY_SHIELD_ADVANCE_PREFIX = "shield_advance_"
-        private const val KEY_SHIELD_SPEED_PREFIX = "shield_speed_"
+        private const val KEY_VIDEO_SPEED_ENABLED = "video_speed_enabled"
+        private const val KEY_VIDEO_SPEED = "video_speed"
         private const val KEY_GUIDE_FIRST_SHOWN_MS = "guide_first_shown_ms"
         private const val KEY_GUIDE_DONE_MANAGE = "guide_done_manage"
         private const val KEY_GUIDE_DONE_SHIELD = "guide_done_shield"
@@ -493,15 +731,31 @@ class AppPrefs(context: Context) {
 
         private const val GUIDE_DURATION_MS = 24L * 60 * 60 * 1000
 
+        const val MAX_EXCLUDED_CHANNELS = 3
+        const val MIN_VIDEO_SPEED = 0.25f
+        const val MAX_VIDEO_SPEED = 3.0f
+        const val VIDEO_SPEED_STEP = 0.25f
+        const val DEFAULT_VIDEO_SPEED = 2.0f
+
+        fun formatVideoSpeed(speed: Float): String {
+            val quarterSteps = (speed * 4f).roundToInt()
+            return when (quarterSteps % 4) {
+                0 -> "${quarterSteps / 4}x"
+                2 -> "${quarterSteps / 4}.5x"
+                else -> "${quarterSteps / 4}.${(quarterSteps % 4) * 25}x"
+            }
+        }
+
         const val TEST_LIMIT_SECONDS = 10
         const val DEFAULT_LIMIT_SECONDS = 60 * 60
+        const val MAX_LIMIT_SECONDS = 120 * 60
         const val AD_REWARD_SECONDS = 30 * 60
         const val MAX_ADS_PER_WINDOW = 2
         private const val AD_LIMIT_WINDOW_MS = 10 * 60_000L
-        private const val TEST_COOLDOWN_SECONDS = 5
+        private const val TEST_COOLDOWN_SECONDS = 10
         private const val NORMAL_COOLDOWN_SECONDS = 5 * 60
         private const val NORMAL_RECOVERY_SECONDS = 30 * 60
-        private const val AUTO_RECOVERY_INTERVAL_MS = 3_000L
+        private const val AUTO_RECOVERY_INTERVAL_MS = 2_000L
         private const val DEDUP_WINDOW_MS = 850L
 
         private val activeWebApps = mutableMapOf<Int, Boolean>()
@@ -525,9 +779,12 @@ class AppPrefs(context: Context) {
         fun isTimerStateKey(key: String?): Boolean {
             return key == KEY_REMAINING_SECONDS ||
                 key == KEY_COOLDOWN_END_MS ||
+                key == KEY_TEST_TIMER_ENABLED ||
+                key == KEY_TEST_REMAINING_SECONDS ||
+                key == KEY_TEST_COOLDOWN_END_MS ||
                 key == KEY_PAUSE_END_MS ||
                 key == KEY_TIMER_LIMIT ||
-                key == KEY_EXCLUDE_YOUTUBE
+                key == KEY_EXCLUDED_CHANNELS
         }
     }
 }

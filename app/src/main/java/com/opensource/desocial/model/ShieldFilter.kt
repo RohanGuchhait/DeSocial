@@ -2,7 +2,6 @@ package com.opensource.desocial.model
 
 import androidx.annotation.StringRes
 import com.opensource.desocial.R
-import kotlin.math.roundToInt
 
 data class ShieldFilter(
     val id: String,
@@ -12,7 +11,6 @@ data class ShieldFilter(
     val advanceCssAsset: String? = null,
     val jsAsset: String? = null,
     val runAtDocumentStart: Boolean = false,
-    val hasSpeedSelector: Boolean = false,
     val hasManageButton: Boolean = false,
 ) {
     val hasTierToggle: Boolean get() = advanceCssAsset != null
@@ -25,40 +23,20 @@ data class ShieldFilterSection(
 
 object ShieldFilters {
 
-    const val MIN_VIDEO_SPEED = 0.25f
-    const val MAX_VIDEO_SPEED = 3.0f
-    const val VIDEO_SPEED_STEP = 0.25f
-    const val DEFAULT_VIDEO_SPEED = 2.0f
-
-    fun videoSpeedFilterId(platformId: String): String = "${platformId}_video_speed_controller"
-
-    fun formatSpeed(speed: Float): String {
-        val quarterSteps = (speed * 4f).roundToInt()
-        return when (quarterSteps % 4) {
-            0 -> "${quarterSteps / 4}x"
-            2 -> "${quarterSteps / 4}.5x"
-            else -> "${quarterSteps / 4}.${(quarterSteps % 4) * 25}x"
-        }
-    }
-
-    private fun featuresSection(
-        platformId: String,
-        extraFilters: List<ShieldFilter> = emptyList(),
-    ) = ShieldFilterSection(
-        titleRes = R.string.shield_section_features,
-        filters = listOf(
-            ShieldFilter(
-                id = videoSpeedFilterId(platformId),
-                titleRes = R.string.feature_video_speed_controller,
-                subtitleRes = R.string.feature_video_speed_controller_subtitle,
-                hasSpeedSelector = true,
-            ),
-        ) + extraFilters,
-    )
-
     private val byPlatform: Map<String, List<ShieldFilterSection>> = mapOf(
         "instagram" to listOf(
-            featuresSection("instagram"),
+            ShieldFilterSection(
+                titleRes = R.string.shield_section_features,
+                filters = listOf(
+                    ShieldFilter(
+                        id = "ig_no_scroll",
+                        titleRes = R.string.feature_no_scroll,
+                        subtitleRes = R.string.feature_no_scroll_instagram_subtitle,
+                        jsAsset = "filters/instagram/no_scroll.js",
+                        runAtDocumentStart = true,
+                    ),
+                ),
+            ),
             ShieldFilterSection(
                 titleRes = R.string.shield_section_distractions,
                 filters = listOf(
@@ -93,7 +71,6 @@ object ShieldFilters {
             ),
         ),
         "reddit" to listOf(
-            featuresSection("reddit"),
             ShieldFilterSection(
                 titleRes = R.string.shield_section_distractions,
                 filters = listOf(
@@ -117,16 +94,22 @@ object ShieldFilters {
                         titleRes = R.string.filter_remove_games,
                         cssAsset = "filters/reddit/remove_games.css",
                     ),
-                    ShieldFilter(
-                        id = "rd_remove_join",
-                        titleRes = R.string.filter_remove_join,
-                        cssAsset = "filters/reddit/remove_join.css",
-                    ),
                 ),
             ),
         ),
         "twitter" to listOf(
-            featuresSection("twitter"),
+            ShieldFilterSection(
+                titleRes = R.string.shield_section_features,
+                filters = listOf(
+                    ShieldFilter(
+                        id = "tw_no_scroll",
+                        titleRes = R.string.feature_no_scroll,
+                        subtitleRes = R.string.feature_no_scroll_twitter_subtitle,
+                        jsAsset = "filters/twitter/no_scroll.js",
+                        runAtDocumentStart = true,
+                    ),
+                ),
+            ),
             ShieldFilterSection(
                 titleRes = R.string.shield_section_distractions,
                 filters = listOf(
@@ -134,11 +117,6 @@ object ShieldFilters {
                         id = "tw_remove_engagement",
                         titleRes = R.string.filter_remove_engagement,
                         cssAsset = "filters/twitter/remove_engagement.css",
-                    ),
-                    ShieldFilter(
-                        id = "tw_remove_for_you",
-                        titleRes = R.string.filter_remove_for_you,
-                        cssAsset = "filters/twitter/remove_for_you.css",
                     ),
                     ShieldFilter(
                         id = "tw_remove_threads",
@@ -149,9 +127,9 @@ object ShieldFilters {
             ),
         ),
         "youtube" to listOf(
-            featuresSection(
-                platformId = "youtube",
-                extraFilters = listOf(
+            ShieldFilterSection(
+                titleRes = R.string.shield_section_features,
+                filters = listOf(
                     ShieldFilter(
                         id = "yt_content_blocker",
                         titleRes = R.string.feature_content_blocker,

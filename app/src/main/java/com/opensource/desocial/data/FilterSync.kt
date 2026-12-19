@@ -135,7 +135,7 @@ object FilterSync {
     }
 
     fun isFilterAvailable(context: Context, filter: ShieldFilter): Boolean {
-        if (filter.jsAsset != null || filter.hasSpeedSelector) return true
+        if (filter.jsAsset != null) return true
         val baseAvailable = filter.cssAsset?.let { hasCssRules(readCss(context, it)) } ?: false
         if (baseAvailable) return true
         val advanceAvailable = filter.advanceCssAsset?.let { hasCssRules(readCss(context, it)) } ?: false

@@ -28,7 +28,6 @@ class SmartTimerSheet : BottomSheetDialogFragment() {
     private val binding get() = _binding!!
 
     private lateinit var prefs: AppPrefs
-    private var updatingSwitch = false
     private var activeToast: Toast? = null
     private var activeInfoPopup: PopupWindow? = null
 
@@ -54,8 +53,8 @@ class SmartTimerSheet : BottomSheetDialogFragment() {
     private val baseTimerOptions = listOf(
         30 * 60 to R.string.timer_30m,
         60 * 60 to R.string.timer_60m,
+        90 * 60 to R.string.timer_90m,
         120 * 60 to R.string.timer_120m,
-        180 * 60 to R.string.timer_180m,
     )
 
     private val pauseOptions = listOf(
@@ -77,29 +76,25 @@ class SmartTimerSheet : BottomSheetDialogFragment() {
         super.onViewCreated(view, savedInstanceState)
         prefs = AppPrefs(requireContext())
 
-        binding.btnExcludeYouTubeInfo.setOnClickListener { anchor ->
-            showExcludeYouTubeInfo(anchor)
+        binding.btnExcludeChannelsInfo.setOnClickListener { anchor ->
+            showExcludeChannelsInfo(anchor)
         }
 
-        binding.rowExcludeYouTube.setOnClickListener {
+        val openExcludeChannels = View.OnClickListener {
             if (prefs.isInCooldown()) {
                 showCooldownLockedToast()
-                return@setOnClickListener
+                return@OnClickListener
             }
-            binding.switchExcludeYouTube.toggle()
-        }
-
-        binding.switchExcludeYouTube.setOnCheckedChangeListener { _, isChecked ->
-            if (updatingSwitch) return@setOnCheckedChangeListener
-            if (prefs.isInCooldown()) {
-                updatingSwitch = true
-                binding.switchExcludeYouTube.isChecked = prefs.excludeYouTube
-                updatingSwitch = false
-                showCooldownLockedToast()
-                return@setOnCheckedChangeListener
+            val sheetHeight = view.height
+            val sheet = ExcludeChannelsSheet.newInstance(sheetHeight).apply {
+                onChanged = {
+                    if (_binding != null) renderControls()
+                }
             }
-            prefs.excludeYouTube = isChecked
+            sheet.show(parentFragmentManager, "exclude_channels")
         }
+        binding.rowExcludeChannels.setOnClickListener(openExcludeChannels)
+        binding.btnAddExcludedChannels.setOnClickListener(openExcludeChannels)
 
         renderControls()
     }
@@ -141,11 +136,6 @@ class SmartTimerSheet : BottomSheetDialogFragment() {
 
         binding.txtCooldownLockNotice.visibility = if (locked) View.VISIBLE else View.GONE
         binding.cardSmartTimerControls.alpha = if (locked) 0.5f else 1f
-
-        updatingSwitch = true
-        binding.switchExcludeYouTube.isChecked = prefs.excludeYouTube
-        binding.switchExcludeYouTube.isEnabled = !locked
-        updatingSwitch = false
 
         renderSegmentRow(
             container = binding.timerContainer,
@@ -218,7 +208,7 @@ class SmartTimerSheet : BottomSheetDialogFragment() {
         }
     }
 
-    private fun showExcludeYouTubeInfo(anchor: View) {
+    private fun showExcludeChannelsInfo(anchor: View) {
         activeInfoPopup?.dismiss()
         val context = requireContext()
         val padH = dpToPx(14)
@@ -226,7 +216,7 @@ class SmartTimerSheet : BottomSheetDialogFragment() {
         val maxWidth = dpToPx(240)
 
         val textView = TextView(context).apply {
-            text = getString(R.string.exclude_youtube_info)
+            text = getString(R.string.exclude_channels_info)
             setTextColor(ContextCompat.getColor(context, R.color.text_primary))
             textSize = 12f
             setLineSpacing(dpToPx(2).toFloat(), 1f)

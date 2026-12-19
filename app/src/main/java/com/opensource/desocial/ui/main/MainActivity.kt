@@ -42,6 +42,7 @@ import com.opensource.desocial.ui.web.WebAppActivity
 import com.opensource.desocial.util.AdConsent
 import com.opensource.desocial.util.ShortcutHelper
 import com.opensource.desocial.util.formatDuration
+import com.opensource.desocial.util.formatPauseDuration
 
 class MainActivity : AppCompatActivity() {
 
@@ -179,7 +180,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         timerPageBinding.timerProgress.setOnClickListener(openTimerInfo)
-        timerPageBinding.expandedTimerLabels.setOnClickListener(openTimerInfo)
+        timerPageBinding.timerLabels.setOnClickListener(openTimerInfo)
 
         AdConsent.requestConsent(this)
     }
@@ -331,7 +332,7 @@ class MainActivity : AppCompatActivity() {
         sheetBehavior.isHideable = false
         sheetBehavior.skipCollapsed = false
 
-        val timerZonePx = dpToPx(224f).toInt()
+        val timerZonePx = dpToPx(232f).toInt()
         binding.sheetHost.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val hostHeight = v.height
             if (hostHeight > 0) {
@@ -535,25 +536,26 @@ class MainActivity : AppCompatActivity() {
             prefs.syncPause()
         }
 
+        val inCooldown = prefs.isInCooldown()
         val progress: Int
         val formatted: String
         val color: Int
-        val statusRes: Int
+        val subLabel: String
 
         when {
-            prefs.isInCooldown() -> {
+            inCooldown -> {
                 val remainingMs = prefs.cooldownRemainingMs()
                 val totalMs = (prefs.cooldownDurationSeconds.coerceAtLeast(1) * 1000L).toFloat()
                 progress = ((remainingMs / totalMs) * PROGRESS_MAX).toInt().coerceIn(0, PROGRESS_MAX)
                 formatted = formatDuration(((remainingMs + 999L) / 1000L).toInt())
                 color = ContextCompat.getColor(this, R.color.cooldown_accent)
-                statusRes = R.string.timer_in_cooldown
+                subLabel = getString(R.string.cooldown_label)
             }
             prefs.isTimerPaused() -> {
                 progress = PROGRESS_MAX
                 formatted = getString(R.string.timer_paused)
                 color = ContextCompat.getColor(this, R.color.timer_paused)
-                statusRes = R.string.timer_tap_for_info
+                subLabel = formatPauseDuration(prefs.pauseRemainingSeconds())
             }
             else -> {
                 val remaining = prefs.remainingSeconds
@@ -567,7 +569,7 @@ class MainActivity : AppCompatActivity() {
                     else -> R.color.timer_red
                 }
                 color = ContextCompat.getColor(this, colorRes)
-                statusRes = R.string.timer_tap_for_info
+                subLabel = getString(R.string.timer_tap_for_info)
             }
         }
 
@@ -579,10 +581,10 @@ class MainActivity : AppCompatActivity() {
         val isAnimating = progressAnimator?.isRunning == true
         val needsProgressUpdate = lastRenderedProgress != progress ||
             (!isAnimating && timerPageBinding.timerProgress.progress != progress)
-        val shouldSweep = animate && !prefs.isInCooldown() && lastRenderedProgress >= 0 && needsProgressUpdate
+        val shouldSweep = animate && !inCooldown && lastRenderedProgress >= 0 && needsProgressUpdate
         if (shouldSweep) {
             animateRingProgress(progress)
-        } else if (!animate || prefs.isInCooldown() || needsProgressUpdate) {
+        } else if (!animate || inCooldown || needsProgressUpdate) {
             progressAnimator?.cancel()
             progressAnimator = null
             timerPageBinding.timerProgress.progress = progress
@@ -590,7 +592,7 @@ class MainActivity : AppCompatActivity() {
         lastRenderedProgress = progress
 
         timerPageBinding.txtTimerValue.text = formatted
-        timerPageBinding.txtTimerStatus.setText(statusRes)
+        timerPageBinding.txtTimerSubLabel.text = subLabel
     }
 
     private fun updateCooldownSweep() {

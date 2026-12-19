@@ -58,7 +58,6 @@ import com.opensource.desocial.data.WebDataCleaner
 import com.opensource.desocial.data.WebsiteThemeMode
 import com.opensource.desocial.databinding.ActivityWebAppBinding
 import com.opensource.desocial.model.Platform
-import com.opensource.desocial.model.ShieldFilters
 import com.opensource.desocial.model.SupportedPlatforms
 import com.opensource.desocial.util.RewardedAdHelper
 import com.opensource.desocial.util.formatDuration
@@ -73,6 +72,10 @@ class WebAppActivity : AppCompatActivity() {
 
     private val sessionToken by lazy { System.identityHashCode(this) }
     private var currentUrl: String = ""
+    private var detectedVideoId: String = ""
+    private var detectedChannelId: String = ""
+    private var detectedChannelHandle: String = ""
+    private var detectedChannelName: String = ""
     private var isMainPageLoading = false
     private var mainFrameHadError = false
     private var isOfflineVisible = false
@@ -87,6 +90,7 @@ class WebAppActivity : AppCompatActivity() {
     private var previousOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val documentStartScripts = mutableListOf<ScriptHandler>()
+    private var popupSpeedScript: ScriptHandler? = null
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -204,6 +208,10 @@ class WebAppActivity : AppCompatActivity() {
         applyWebTheme()
         syncDocumentStartScripts(binding.webView)
         applyShieldFilters(binding.webView)
+        popupWebView?.let { popup ->
+            syncPopupSpeedScript(popup)
+            applyVideoSpeed(popup)
+        }
         syncTimerUi()
         if (!isCooldownVisible) {
             binding.webView.onResume()
@@ -306,6 +314,7 @@ class WebAppActivity : AppCompatActivity() {
         configureWebViewSettings(webView)
         if (platform.id == PLATFORM_YOUTUBE) {
             webView.addJavascriptInterface(ContentBlockerBridge(), "DeSocialBlocker")
+            webView.addJavascriptInterface(TimerChannelBridge(), "DeSocialTimer")
         }
         syncDocumentStartScripts(webView)
 
@@ -551,6 +560,20 @@ class WebAppActivity : AppCompatActivity() {
                 }
             }
 
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (view != null && url != "about:blank") {
+                    applyVideoSpeed(view)
+                }
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                if (view != null && url != "about:blank") {
+                    applyVideoSpeed(view)
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (url == "about:blank") return
@@ -559,6 +582,9 @@ class WebAppActivity : AppCompatActivity() {
                 binding.popupSwipeRefresh.isRefreshing = false
                 if (!url.isNullOrBlank()) {
                     binding.txtPopupUrl.text = url
+                }
+                if (view != null) {
+                    applyVideoSpeed(view)
                 }
             }
 
@@ -585,6 +611,7 @@ class WebAppActivity : AppCompatActivity() {
         }
 
         popupWebView = popup
+        syncPopupSpeedScript(popup)
         binding.txtPopupUrl.text = ""
         binding.popupPageProgress.visibility = View.GONE
         binding.popupSwipeRefresh.isRefreshing = false
@@ -608,6 +635,8 @@ class WebAppActivity : AppCompatActivity() {
     private fun closePopupWindow() {
         val popup = popupWebView ?: return
         popupWebView = null
+        popupSpeedScript?.remove()
+        popupSpeedScript = null
         binding.popupBrowserOverlay.visibility = View.GONE
         binding.popupPageProgress.visibility = View.GONE
         binding.popupSwipeRefresh.isRefreshing = false
@@ -679,6 +708,13 @@ class WebAppActivity : AppCompatActivity() {
         if (!url.isNullOrBlank()) {
             currentUrl = url
             recordOtherHostIfNeeded(url)
+            val watchVideoId = extractWatchVideoId(url)
+            if (watchVideoId != detectedVideoId) {
+                detectedVideoId = ""
+                detectedChannelId = ""
+                detectedChannelHandle = ""
+                detectedChannelName = ""
+            }
         }
         if (isStarted) {
             updateActiveSessionState()
@@ -745,8 +781,31 @@ class WebAppActivity : AppCompatActivity() {
         return isYouTubeShorts || isInstagramReels
     }
 
+    private fun extractWatchVideoId(url: String): String {
+        val uri = url.toUri()
+        if (!isYouTubeUrl(url)) return ""
+        return if (uri.path?.lowercase() == "/watch") uri.getQueryParameter("v").orEmpty() else ""
+    }
+
     private fun isExcludedYouTube(url: String): Boolean {
-        return prefs.excludeYouTube && isYouTubeUrl(url) && !isShortFormContent(url)
+        if (!isYouTubeUrl(url) || isShortFormContent(url)) return false
+        if (prefs.getExcludedChannels().isEmpty()) return false
+
+        val path = url.toUri().path.orEmpty()
+        val channelIdMatch = Regex("^/channel/(UC[a-zA-Z0-9_-]{22})", RegexOption.IGNORE_CASE).find(path)
+        if (channelIdMatch != null) {
+            return prefs.isChannelExcluded(channelId = channelIdMatch.groupValues[1], handle = "", name = "")
+        }
+        val handleMatch = Regex("^/@([a-zA-Z0-9_.-]+)").find(path)
+        if (handleMatch != null) {
+            return prefs.isChannelExcluded(channelId = "", handle = "@${handleMatch.groupValues[1]}", name = "")
+        }
+
+        val watchVideoId = extractWatchVideoId(url)
+        if (watchVideoId.isNotEmpty() && watchVideoId == detectedVideoId) {
+            return prefs.isChannelExcluded(detectedChannelId, detectedChannelHandle, detectedChannelName)
+        }
+        return false
     }
 
     private fun updateActiveSessionState() {
@@ -781,9 +840,39 @@ class WebAppActivity : AppCompatActivity() {
                 WebViewCompat.addDocumentStartJavaScript(webView, script, origins),
             )
         }
+        if (prefs.videoSpeedEnabled) {
+            documentStartScripts.add(
+                WebViewCompat.addDocumentStartJavaScript(
+                    webView,
+                    ShieldFilterLoader.buildVideoSpeedScript(true, prefs.videoSpeed),
+                    setOf("*"),
+                ),
+            )
+        }
+    }
+
+    private fun syncPopupSpeedScript(webView: WebView) {
+        popupSpeedScript?.remove()
+        popupSpeedScript = null
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        if (!prefs.videoSpeedEnabled) return
+        popupSpeedScript = WebViewCompat.addDocumentStartJavaScript(
+            webView,
+            ShieldFilterLoader.buildVideoSpeedScript(true, prefs.videoSpeed),
+            setOf("*"),
+        )
+    }
+
+    private fun applyVideoSpeed(webView: WebView) {
+        webView.evaluateJavascript(
+            ShieldFilterLoader.buildVideoSpeedScript(prefs.videoSpeedEnabled, prefs.videoSpeed),
+            null,
+        )
     }
 
     private fun applyShieldFilters(webView: WebView, url: String? = webView.url) {
+        applyVideoSpeed(webView)
+
         val targetUrl = url ?: currentUrl
         if (targetUrl.isNotBlank() && !isSamePlatform(targetUrl, platform)) return
         val css = ShieldFilterLoader.buildCombinedCss(this, platform.id, prefs)
@@ -796,15 +885,8 @@ class WebAppActivity : AppCompatActivity() {
 
         if (platform.id == PLATFORM_YOUTUBE) {
             syncContentBlocker(webView)
+            webView.evaluateJavascript(ShieldFilterLoader.buildYouTubeChannelWatcherScript(), null)
         }
-
-        val speedFilterId = ShieldFilters.videoSpeedFilterId(platform.id)
-        val speedEnabled = prefs.isFilterEnabled(speedFilterId)
-        val speed = prefs.getFilterSpeed(speedFilterId)
-        webView.evaluateJavascript(
-            ShieldFilterLoader.buildVideoSpeedScript(speedEnabled, speed),
-            null,
-        )
     }
 
     @Suppress("DEPRECATION")
@@ -886,6 +968,9 @@ class WebAppActivity : AppCompatActivity() {
             binding.webView.setContentAllowsSwipeToRefresh(false)
             popupWebView?.setContentAllowsSwipeToRefresh(false)
             applyCooldownBackdrop()
+            binding.txtWatchAd.setText(
+                if (prefs.isTestMode) R.string.watch_ad_restore_test else R.string.watch_ad_restore,
+            )
             binding.cooldownOverlay.visibility = View.VISIBLE
             stopWebMediaAndPause()
             if (prefs.canWatchRewardedAd()) {
@@ -982,12 +1067,22 @@ class WebAppActivity : AppCompatActivity() {
             activity = this,
             onLoadingChanged = { loading ->
                 binding.txtWatchAd.isEnabled = !loading
-                binding.txtWatchAd.setText(if (loading) R.string.watch_ad_loading else R.string.watch_ad_restore)
+                val labelRes = when {
+                    loading -> R.string.watch_ad_loading
+                    prefs.isTestMode -> R.string.watch_ad_restore_test
+                    else -> R.string.watch_ad_restore
+                }
+                binding.txtWatchAd.setText(labelRes)
             },
             onRewardEarned = {
+                val isTest = prefs.isTestMode
                 prefs.grantAdRewardSeconds()
                 hideCooldown()
-                Toast.makeText(this, R.string.ad_reward_granted, Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    if (isTest) R.string.ad_reward_granted_test else R.string.ad_reward_granted,
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
             onFailed = {
                 Toast.makeText(this, R.string.ad_load_failed, Toast.LENGTH_SHORT).show()
@@ -1151,6 +1246,23 @@ class WebAppActivity : AppCompatActivity() {
         )
         if (blockerScript.isNotBlank()) {
             webView.evaluateJavascript(blockerScript, null)
+        }
+    }
+
+    @Suppress("unused")
+    private inner class TimerChannelBridge {
+        @JavascriptInterface
+        fun onChannelChanged(videoId: String, channelId: String, handle: String, name: String) {
+            runOnUiThread {
+                detectedVideoId = videoId.trim()
+                detectedChannelId = channelId.trim()
+                detectedChannelHandle = handle.trim()
+                detectedChannelName = name.trim()
+                if (isStarted) {
+                    updateActiveSessionState()
+                    syncTimerUi()
+                }
+            }
         }
     }
 

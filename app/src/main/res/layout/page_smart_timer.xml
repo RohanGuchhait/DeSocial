@@ -4,8 +4,23 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
+    <com.google.android.material.progressindicator.CircularProgressIndicator
+        android:id="@+id/timerProgress"
+        android:layout_width="192dp"
+        android:layout_height="192dp"
+        android:layout_gravity="center"
+        android:max="10000"
+        android:progress="10000"
+        app:indicatorColor="@color/timer_green"
+        app:indicatorInset="0dp"
+        app:indicatorSize="192dp"
+        app:indicatorTrackGapSize="0dp"
+        app:trackColor="@color/ring_track"
+        app:trackCornerRadius="6dp"
+        app:trackThickness="11dp" />
+
     <LinearLayout
-        android:id="@+id/expandedTimerLabels"
+        android:id="@+id/timerLabels"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
@@ -16,46 +31,21 @@
             android:id="@+id/txtTimerValue"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
+            android:fontFamily="sans-serif"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
             android:text="60m 00s"
             android:textColor="@color/text_primary"
-            android:textSize="29sp" />
+            android:textSize="30sp"
+            android:textStyle="bold" />
 
-        <com.google.android.material.card.MaterialCardView
+        <TextView
+            android:id="@+id/txtTimerSubLabel"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:layout_marginTop="8dp"
-            app:cardBackgroundColor="@color/surface_tonal"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="0dp"
-            app:strokeWidth="0dp">
-
-            <TextView
-                android:id="@+id/txtTimerStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:paddingHorizontal="14dp"
-                android:text="@string/timer_tap_for_info"
-                android:textColor="@color/text_primary"
-                android:textSize="12sp" />
-        </com.google.android.material.card.MaterialCardView>
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/timer_tap_for_info"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
     </LinearLayout>
-
-    <com.google.android.material.progressindicator.CircularProgressIndicator
-        android:id="@+id/timerProgress"
-        android:layout_width="182dp"
-        android:layout_height="182dp"
-        android:layout_gravity="center"
-        android:max="10000"
-        android:progress="10000"
-        app:indicatorColor="@color/timer_green"
-        app:indicatorInset="0dp"
-        app:indicatorSize="182dp"
-        app:indicatorTrackGapSize="0dp"
-        app:trackColor="@color/ring_track"
-        app:trackCornerRadius="8dp"
-        app:trackThickness="11dp" />
 </FrameLayout>

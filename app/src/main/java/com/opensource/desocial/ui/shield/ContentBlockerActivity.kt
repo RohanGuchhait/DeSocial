@@ -1,7 +1,9 @@
 package com.opensource.desocial.ui.shield
 
+import android.content.ActivityNotFoundException
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -10,8 +12,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.TooltipCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -21,6 +25,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.opensource.desocial.R
+import com.opensource.desocial.data.BlockerSection
 import com.opensource.desocial.data.ContentBlockerStore
 import com.opensource.desocial.databinding.ActivityContentBlockerBinding
 import com.opensource.desocial.databinding.ItemBlockedEntryBinding
@@ -72,6 +77,18 @@ class ContentBlockerActivity : AppCompatActivity() {
         runOnUiThread { renderEntries() }
     }
 
+    private val exportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) exportToUri(uri)
+    }
+
+    private val importLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) importFromUri(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityContentBlockerBinding.inflate(layoutInflater)
@@ -88,12 +105,19 @@ class ContentBlockerActivity : AppCompatActivity() {
         adapter = BlockedEntryAdapter(
             dateFormat = dateFormat,
             cornerRadiusPx = dpToPx(24).toFloat(),
+            horizontalPaddingPx = dpToPx(18),
+            innerVerticalPaddingPx = dpToPx(10),
+            edgeVerticalPaddingPx = dpToPx(18),
             onRemove = { item -> removeEntry(item) },
         )
         binding.recyclerEntries.layoutManager = LinearLayoutManager(this)
         binding.recyclerEntries.adapter = adapter
 
         binding.btnBack.setOnClickListener { finish() }
+        binding.btnImport.setOnClickListener { launchImport() }
+        binding.btnExport.setOnClickListener { launchExport() }
+        TooltipCompat.setTooltipText(binding.btnImport, getString(R.string.blocker_import))
+        TooltipCompat.setTooltipText(binding.btnExport, getString(R.string.blocker_export))
         binding.btnClearAll.setOnClickListener { confirmClearActiveTab() }
         binding.btnAdd.setOnClickListener { submitEntry() }
         binding.inputBlockEntry.addTextChangedListener(object : TextWatcher {
@@ -311,12 +335,74 @@ class ContentBlockerActivity : AppCompatActivity() {
             ?.setTextColor(ContextCompat.getColor(this, R.color.timer_red))
     }
 
+    private fun launchExport() {
+        if (!store.hasAnyBlockedEntries()) {
+            showToast(getString(R.string.blocker_export_empty))
+            return
+        }
+        try {
+            exportLauncher.launch(EXPORT_FILE_NAME)
+        } catch (_: ActivityNotFoundException) {
+            showToast(getString(R.string.no_file_picker))
+        }
+    }
+
+    private fun launchImport() {
+        try {
+            importLauncher.launch(arrayOf("text/plain", "text/markdown", "text/*"))
+        } catch (_: ActivityNotFoundException) {
+            showToast(getString(R.string.no_file_picker))
+        }
+    }
+
+    private fun exportToUri(uri: Uri) {
+        val exported = try {
+            contentResolver.openOutputStream(uri)?.use { stream ->
+                stream.write(store.exportToText().toByteArray(Charsets.UTF_8))
+                true
+            } ?: false
+        } catch (_: Exception) {
+            false
+        }
+        showToast(getString(if (exported) R.string.blocker_export_done else R.string.blocker_export_failed))
+    }
+
+    private fun importFromUri(uri: Uri) {
+        val text = try {
+            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+        } catch (_: Exception) {
+            null
+        }
+        if (text == null) {
+            showToast(getString(R.string.blocker_import_failed))
+            return
+        }
+
+        val fallback = when (activeTab) {
+            Tab.CHANNELS -> BlockerSection.CHANNELS
+            Tab.VIDEOS -> BlockerSection.VIDEOS
+            Tab.TITLES -> BlockerSection.TITLES
+        }
+        val result = store.importFromText(text, fallback)
+        renderEntries()
+        val message = if (result.totalAdded > 0) {
+            getString(R.string.blocker_import_done, result.totalAdded)
+        } else {
+            getString(R.string.blocker_import_none)
+        }
+        showToast(message)
+    }
+
     private fun showToast(message: String) {
         activeToast?.cancel()
         activeToast = Toast.makeText(this, message, Toast.LENGTH_SHORT).also { it.show() }
     }
 
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val EXPORT_FILE_NAME = "desocial_blocked_list.txt"
+    }
 
     private data class BlockedEntryRow(
         val id: String,
@@ -327,6 +413,9 @@ class ContentBlockerActivity : AppCompatActivity() {
     private class BlockedEntryAdapter(
         private val dateFormat: DateFormat,
         private val cornerRadiusPx: Float,
+        private val horizontalPaddingPx: Int,
+        private val innerVerticalPaddingPx: Int,
+        private val edgeVerticalPaddingPx: Int,
         private val onRemove: (BlockedEntryRow) -> Unit,
     ) : RecyclerView.Adapter<BlockedEntryAdapter.Holder>() {
 
@@ -369,6 +458,14 @@ class ContentBlockerActivity : AppCompatActivity() {
                 position == items.lastIndex -> shapeBottom
                 else -> shapeMiddle
             }
+            val topPadding = if (position == 0) edgeVerticalPaddingPx else innerVerticalPaddingPx
+            val bottomPadding = if (position == items.lastIndex) edgeVerticalPaddingPx else innerVerticalPaddingPx
+            binding.rowEntryContent.setPadding(
+                horizontalPaddingPx,
+                topPadding,
+                horizontalPaddingPx,
+                bottomPadding,
+            )
             binding.btnRemove.setOnClickListener { onRemove(item) }
         }
 

@@ -26,6 +26,20 @@ data class BlockedTitle(
     val addedAt: Long = System.currentTimeMillis(),
 )
 
+enum class BlockerSection {
+    CHANNELS,
+    VIDEOS,
+    TITLES,
+}
+
+data class BlockerImportResult(
+    val channelsAdded: Int,
+    val videosAdded: Int,
+    val titlesAdded: Int,
+) {
+    val totalAdded: Int get() = channelsAdded + videosAdded + titlesAdded
+}
+
 class ContentBlockerStore(context: Context) {
 
     private val prefs = context.applicationContext
@@ -299,6 +313,79 @@ class ContentBlockerStore(context: Context) {
 
     fun clearTitles() {
         prefs.edit { remove(KEY_BLOCKED_TITLES) }
+    }
+
+    fun hasAnyBlockedEntries(): Boolean {
+        return getBlockedChannels().isNotEmpty() ||
+            getBlockedVideos().isNotEmpty() ||
+            getBlockedTitles().isNotEmpty()
+    }
+
+    fun exportToText(): String {
+        val channels = getBlockedChannels()
+        val videos = getBlockedVideos()
+        val titles = getBlockedTitles()
+        return buildString {
+            appendLine("[Channels]")
+            for (ch in channels) {
+                val value = ch.display.ifEmpty { ch.channelId.ifEmpty { ch.id } }
+                if (value.isNotEmpty()) appendLine(value)
+            }
+            appendLine()
+            appendLine("[Videos]")
+            for (video in videos) {
+                if (video.videoId.isNotEmpty()) appendLine(video.videoId)
+            }
+            appendLine()
+            appendLine("[Titles]")
+            for (title in titles) {
+                if (title.keyword.isNotEmpty()) appendLine(title.keyword)
+            }
+        }
+    }
+
+    fun importFromText(text: String, fallbackSection: BlockerSection): BlockerImportResult {
+        val channels = ArrayList<String>()
+        val videos = ArrayList<String>()
+        val titles = ArrayList<String>()
+
+        var currentSection = fallbackSection
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+
+            val header = parseSectionHeader(line)
+            if (header != null) {
+                currentSection = header
+                continue
+            }
+            if (line.startsWith("#")) continue
+
+            when (currentSection) {
+                BlockerSection.CHANNELS -> channels.add(line)
+                BlockerSection.VIDEOS -> videos.add(line)
+                BlockerSection.TITLES -> titles.add(line)
+            }
+        }
+
+        val channelsAdded = addChannelsFromInput(channels)
+        val (_, videosAdded) = addVideos(videos)
+        val titlesAdded = addTitleKeywords(titles)
+        return BlockerImportResult(channelsAdded, videosAdded, titlesAdded)
+    }
+
+    private fun parseSectionHeader(line: String): BlockerSection? {
+        val normalized = when {
+            line.startsWith("[") && line.endsWith("]") -> line.substring(1, line.length - 1).trim()
+            line.startsWith("#") -> line.trimStart('#').trim()
+            else -> return null
+        }.lowercase()
+        return when (normalized) {
+            "channels", "channel", "blocked channels" -> BlockerSection.CHANNELS
+            "videos", "video", "blocked videos" -> BlockerSection.VIDEOS
+            "titles", "title", "keywords", "blocked titles" -> BlockerSection.TITLES
+            else -> null
+        }
     }
 
     fun buildConfigJson(enabled: Boolean): String {
