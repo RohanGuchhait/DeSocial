@@ -282,12 +282,6 @@ class AppPrefs(context: Context) {
             prefs.edit { putBoolean(KEY_DEVELOPER_MODE, value) }
         }
 
-    var simpleView: Boolean
-        get() = prefs.getBoolean(KEY_SIMPLE_VIEW, false)
-        set(value) {
-            prefs.edit { putBoolean(KEY_SIMPLE_VIEW, value) }
-        }
-
     var clearSync: Boolean
         get() = prefs.getBoolean(KEY_CLEAR_SYNC, false)
         set(value) {
@@ -840,7 +834,6 @@ class AppPrefs(context: Context) {
         private const val KEY_ENABLED_PLATFORMS = "enabled_platforms"
         private const val KEY_EXCLUDED_CHANNELS = "excluded_youtube_channels"
         private const val KEY_DEVELOPER_MODE = "developer_mode"
-        private const val KEY_SIMPLE_VIEW = "simple_view"
         private const val KEY_CLEAR_SYNC = "clear_sync"
         private const val KEY_HIDE_OPEN_IN_APP_PROMPTS = "hide_open_in_app_prompts"
         private const val KEY_VISITED_OTHER_HOSTS = "visited_other_hosts"

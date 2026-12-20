@@ -17,14 +17,12 @@ import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
-import com.opensource.desocial.data.FaviconCache
 import com.opensource.desocial.data.FilterSync
 import com.opensource.desocial.databinding.ItemShieldFilterBinding
 import com.opensource.desocial.databinding.SheetShieldBinding
 import com.opensource.desocial.model.ShieldFilter
 import com.opensource.desocial.model.ShieldFilterSection
 import com.opensource.desocial.model.ShieldFilters
-import com.opensource.desocial.model.SupportedPlatforms
 import com.opensource.desocial.ui.shield.ContentBlockerActivity
 
 class ShieldSheet : BottomSheetDialogFragment() {
@@ -49,27 +47,9 @@ class ShieldSheet : BottomSheetDialogFragment() {
         prefs = AppPrefs(requireContext())
 
         val platformId = arguments?.getString(ARG_PLATFORM_ID).orEmpty()
-        val platform = SupportedPlatforms.findById(platformId)
-        val useSimpleView = prefs.developerMode && prefs.simpleView
-
-        if (useSimpleView) {
-            binding.txtShieldTitle.setText(R.string.shield_simple_title)
-            binding.cardPlatformLogo.visibility = View.VISIBLE
-            bindSimpleShieldIcon(platformId)
-        } else {
-            val platformName = platform?.name ?: getString(R.string.shield)
-            binding.txtShieldTitle.text = getString(R.string.shield_title, platformName)
-            ImageViewCompat.setImageTintList(binding.imgPlatformLogo, null)
-
-            if (platform != null) {
-                binding.cardPlatformLogo.visibility = View.VISIBLE
-                FaviconCache.load(requireContext(), platform) { bitmap ->
-                    _binding?.imgPlatformLogo?.setImageBitmap(bitmap)
-                }
-            } else {
-                binding.cardPlatformLogo.visibility = View.GONE
-            }
-        }
+        binding.txtShieldTitle.setText(R.string.shield_simple_title)
+        binding.cardPlatformLogo.visibility = View.VISIBLE
+        bindSimpleShieldIcon(platformId)
 
         renderSections(ShieldFilters.sectionsFor(platformId))
         setupScrollHint()

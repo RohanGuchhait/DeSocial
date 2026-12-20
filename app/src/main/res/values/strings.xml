@@ -187,8 +187,6 @@
     <string name="state_disabled">Disabled</string>
     <string name="open_in_app_prompts_subtitle">Hide banners asking to open websites in their native apps</string>
     <string name="other_section">Others</string>
-    <string name="simple_view_title">Simple View</string>
-    <string name="simple_view_subtitle">Use simplified titles and shield icons</string>
     <string name="test_timer_title">10s Test Timer</string>
     <string name="test_timer_subtitle">Set timer to 10s with 10s cooldown</string>
     <string name="clear_sync_title">Clear Sync</string>

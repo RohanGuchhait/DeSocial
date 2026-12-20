@@ -193,15 +193,6 @@ class SettingsActivity : AppCompatActivity() {
             }.show(supportFragmentManager, "allowed_channels")
         }
 
-        binding.rowSimpleView.setOnClickListener {
-            binding.switchSimpleView.toggle()
-        }
-
-        binding.switchSimpleView.setOnCheckedChangeListener { _, isChecked ->
-            if (updatingSwitch) return@setOnCheckedChangeListener
-            prefs.simpleView = isChecked
-        }
-
         binding.rowAboutDeSocial.setOnClickListener {
             onAboutTapped()
         }
@@ -689,7 +680,6 @@ class SettingsActivity : AppCompatActivity() {
     private fun renderDeveloperOptions() {
         val visible = if (prefs.developerMode) View.VISIBLE else View.GONE
         binding.rowDeveloperMode.visibility = visible
-        binding.rowSimpleView.visibility = visible
         binding.rowTestTimer.visibility = visible
         binding.rowClearSync.visibility = visible
         binding.rowShowQuickGuide.visibility = visible
@@ -697,7 +687,6 @@ class SettingsActivity : AppCompatActivity() {
 
         updatingSwitch = true
         binding.switchDeveloperMode.isChecked = prefs.developerMode
-        binding.switchSimpleView.isChecked = prefs.simpleView
         binding.switchTestTimer.isChecked = prefs.isTestMode
         binding.switchClearSync.isChecked = prefs.clearSync
         binding.switchShowQuickGuide.isChecked = prefs.isQuickGuideActive()
@@ -725,7 +714,6 @@ class SettingsActivity : AppCompatActivity() {
     private fun disableDeveloperMode() {
         aboutTapCount = 0
         prefs.developerMode = false
-        prefs.simpleView = false
         prefs.clearSync = false
         if (prefs.isTestMode && !prefs.isInCooldown()) {
             prefs.setTestMode(false)
