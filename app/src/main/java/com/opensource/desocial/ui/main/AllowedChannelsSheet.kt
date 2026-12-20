@@ -19,12 +19,12 @@ import com.google.android.material.shape.ShapeAppearanceModel
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.ExcludedChannel
-import com.opensource.desocial.databinding.SheetExcludeChannelsBinding
+import com.opensource.desocial.databinding.SheetAllowedChannelsBinding
 import com.opensource.desocial.ui.settings.PremiumActivity
 
-class ExcludeChannelsSheet : BottomSheetDialogFragment() {
+class AllowedChannelsSheet : BottomSheetDialogFragment() {
 
-    private var _binding: SheetExcludeChannelsBinding? = null
+    private var _binding: SheetAllowedChannelsBinding? = null
     private val binding get() = _binding!!
 
     var onChanged: (() -> Unit)? = null
@@ -37,7 +37,7 @@ class ExcludeChannelsSheet : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
-        _binding = SheetExcludeChannelsBinding.inflate(inflater, container, false)
+        _binding = SheetAllowedChannelsBinding.inflate(inflater, container, false)
         return binding.root
     }
 
@@ -54,6 +54,10 @@ class ExcludeChannelsSheet : BottomSheetDialogFragment() {
             } else {
                 false
             }
+        }
+
+        binding.btnNeedMore.setOnClickListener {
+            openPremiumPage()
         }
 
         renderList()
@@ -149,7 +153,12 @@ class ExcludeChannelsSheet : BottomSheetDialogFragment() {
         val atLimit = channels.size >= limit
 
         binding.txtCount.text = getString(R.string.exclude_channels_count, channels.size, limit)
-        binding.txtEmpty.text = getString(R.string.exclude_channels_empty, limit)
+        binding.btnNeedMore.visibility = if (prefs.isPremiumActive()) View.GONE else View.VISIBLE
+        binding.txtEmpty.text = if (limit == 1) {
+            getString(R.string.exclude_channels_empty_single)
+        } else {
+            getString(R.string.exclude_channels_empty, limit)
+        }
         binding.btnAddChannel.alpha = if (atLimit && prefs.isPremiumActive()) 0.45f else 1f
         binding.chipGroupChannels.visibility = if (channels.isNotEmpty()) View.VISIBLE else View.GONE
         binding.emptyStateContainer.visibility = if (channels.isEmpty()) View.VISIBLE else View.GONE
@@ -218,8 +227,8 @@ class ExcludeChannelsSheet : BottomSheetDialogFragment() {
     companion object {
         private const val ARG_PEEK_HEIGHT = "peek_height"
 
-        fun newInstance(peekHeight: Int): ExcludeChannelsSheet {
-            return ExcludeChannelsSheet().apply {
+        fun newInstance(peekHeight: Int): AllowedChannelsSheet {
+            return AllowedChannelsSheet().apply {
                 arguments = Bundle().apply {
                     putInt(ARG_PEEK_HEIGHT, peekHeight)
                 }

@@ -34,7 +34,7 @@
                 android:layout_height="22dp"
                 android:layout_gravity="center"
                 android:contentDescription="@null"
-                android:src="@drawable/ic_auto_recovery"
+                android:src="@drawable/ic_active_recovery"
                 app:tint="@color/timer_green" />
         </com.google.android.material.card.MaterialCardView>
 

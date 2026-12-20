@@ -13,7 +13,8 @@
     <color name="text_secondary">#A1A1AA</color>
     <color name="ring_track">#27272E</color>
     <color name="timer_green">#34D399</color>
-    <color name="auto_gain_green">#84CC16</color>
+    <color name="auto_gain_green">#4ADE80</color>
+    <color name="channels_blue">#38BDF8</color>
     <color name="timer_yellow">#EAB308</color>
     <color name="timer_red">#EF4444</color>
     <color name="timer_paused">#3F3F46</color>

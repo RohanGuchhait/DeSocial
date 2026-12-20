@@ -147,7 +147,7 @@
                                 android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
-                                android:src="@drawable/ic_auto_recovery"
+                                android:src="@drawable/ic_active_recovery"
                                 app:tint="@color/timer_green" />
                         </com.google.android.material.card.MaterialCardView>
 
@@ -160,28 +160,6 @@
                             android:text="@string/premium_perk_active_recovery_title"
                             android:textColor="@color/text_primary"
                             android:textSize="16sp" />
-
-                        <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/pillPreviewStatus"
-                            android:layout_width="wrap_content"
-                            android:layout_height="24dp"
-                            android:visibility="gone"
-                            app:cardBackgroundColor="@color/surface_tonal"
-                            app:cardCornerRadius="12dp"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
-
-                            <TextView
-                                android:id="@+id/txtPreviewStatus"
-                                android:layout_width="wrap_content"
-                                android:layout_height="match_parent"
-                                android:fontFamily="sans-serif-medium"
-                                android:gravity="center"
-                                android:includeFontPadding="false"
-                                android:paddingHorizontal="10dp"
-                                android:textColor="@color/timer_green"
-                                android:textSize="11sp" />
-                        </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
 
                     <com.google.android.material.card.MaterialCardView
@@ -191,18 +169,19 @@
                         android:layout_marginTop="14dp"
                         android:clickable="true"
                         android:focusable="true"
-                        app:cardBackgroundColor="@color/surface_tonal"
+                        app:cardBackgroundColor="@color/accent"
                         app:cardCornerRadius="22dp"
                         app:cardElevation="0dp"
                         app:strokeWidth="0dp">
 
                         <TextView
+                            android:id="@+id/txtStartPreview"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
                             android:text="@string/active_recovery_try_free"
-                            android:textColor="@color/text_primary"
+                            android:textColor="@color/on_accent"
                             android:textSize="14sp" />
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
@@ -221,6 +200,53 @@
                     app:cardElevation="0dp"
                     app:cardPreventCornerOverlap="false"
                     app:shapeAppearanceOverlay="@style/ShapeAppearance.DeSocial.SettingsTop"
+                    app:strokeWidth="0dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingVertical="15dp">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            app:cardBackgroundColor="@color/surface_tonal"
+                            app:cardCornerRadius="14dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_block"
+                                app:tint="@color/text_primary" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/premium_perk_no_ads_title"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    app:cardBackgroundColor="@color/surface_card"
+                    app:cardElevation="0dp"
+                    app:cardPreventCornerOverlap="false"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.DeSocial.SettingsMiddle"
                     app:strokeWidth="0dp">
 
                     <LinearLayout
@@ -314,53 +340,6 @@
                     app:cardBackgroundColor="@color/surface_card"
                     app:cardElevation="0dp"
                     app:cardPreventCornerOverlap="false"
-                    app:shapeAppearanceOverlay="@style/ShapeAppearance.DeSocial.SettingsMiddle"
-                    app:strokeWidth="0dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="18dp"
-                        android:paddingVertical="15dp">
-
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
-                            app:cardBackgroundColor="@color/surface_tonal"
-                            app:cardCornerRadius="14dp"
-                            app:cardElevation="0dp"
-                            app:strokeWidth="0dp">
-
-                            <ImageView
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_video"
-                                app:tint="@color/timer_yellow" />
-                        </com.google.android.material.card.MaterialCardView>
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="14dp"
-                            android:layout_weight="1"
-                            android:fontFamily="sans-serif-medium"
-                            android:text="@string/premium_perk_channels_title"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    app:cardBackgroundColor="@color/surface_card"
-                    app:cardElevation="0dp"
-                    app:cardPreventCornerOverlap="false"
                     app:shapeAppearanceOverlay="@style/ShapeAppearance.DeSocial.SettingsBottom"
                     app:strokeWidth="0dp">
 
@@ -385,8 +364,8 @@
                                 android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
-                                android:src="@drawable/ic_block"
-                                app:tint="@color/text_primary" />
+                                android:src="@drawable/ic_allowed_channels"
+                                app:tint="@color/channels_blue" />
                         </com.google.android.material.card.MaterialCardView>
 
                         <TextView
@@ -395,7 +374,7 @@
                             android:layout_marginStart="14dp"
                             android:layout_weight="1"
                             android:fontFamily="sans-serif-medium"
-                            android:text="@string/premium_perk_no_ads_title"
+                            android:text="@string/premium_perk_channels_title"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp" />
                     </LinearLayout>

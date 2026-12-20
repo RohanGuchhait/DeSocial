@@ -122,15 +122,34 @@ class PremiumActivity : AppCompatActivity() {
 
         binding.pillPremiumBadge.visibility = if (subscribed) View.VISIBLE else View.GONE
 
-        binding.btnStartPreview.visibility = if (canPreview) View.VISIBLE else View.GONE
-        if (previewActive) {
-            binding.pillPreviewStatus.visibility = View.VISIBLE
-            binding.txtPreviewStatus.text = getString(
-                R.string.premium_badge_preview,
-                formatPauseDuration(prefs.activeRecoveryPreviewRemainingSeconds()),
-            )
-        } else {
-            binding.pillPreviewStatus.visibility = View.GONE
+        when {
+            subscribed -> {
+                binding.btnStartPreview.isClickable = false
+                binding.btnStartPreview.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface_tonal))
+                binding.txtStartPreview.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+                binding.txtStartPreview.setText(R.string.premium_trial_unlocked)
+            }
+            canPreview -> {
+                binding.btnStartPreview.isClickable = true
+                binding.btnStartPreview.setCardBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+                binding.txtStartPreview.setTextColor(ContextCompat.getColor(this, R.color.on_accent))
+                binding.txtStartPreview.setText(R.string.active_recovery_try_free)
+            }
+            previewActive -> {
+                binding.btnStartPreview.isClickable = false
+                binding.btnStartPreview.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface_tonal))
+                binding.txtStartPreview.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+                binding.txtStartPreview.text = getString(
+                    R.string.premium_trial_active,
+                    formatPauseDuration(prefs.activeRecoveryPreviewRemainingSeconds()),
+                )
+            }
+            else -> {
+                binding.btnStartPreview.isClickable = false
+                binding.btnStartPreview.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface_tonal))
+                binding.txtStartPreview.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+                binding.txtStartPreview.setText(R.string.premium_trial_expired)
+            }
         }
 
         if (subscribed) {

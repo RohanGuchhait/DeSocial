@@ -31,6 +31,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.ImageViewCompat
 import kotlin.math.roundToInt
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.opensource.desocial.AppLinks
@@ -42,7 +43,7 @@ import com.opensource.desocial.data.FilterSyncStatus
 import com.opensource.desocial.data.WebsiteThemeMode
 import com.opensource.desocial.databinding.ActivitySettingsBinding
 import com.opensource.desocial.databinding.ItemSettingSegmentBinding
-import com.opensource.desocial.ui.main.ExcludeChannelsSheet
+import com.opensource.desocial.ui.main.AllowedChannelsSheet
 import com.opensource.desocial.util.AdConsent
 import com.opensource.desocial.util.formatPauseDuration
 
@@ -170,18 +171,26 @@ class SettingsActivity : AppCompatActivity() {
             renderSmartTimerProControls()
         }
 
-        binding.btnActiveRecoveryAdd.setOnClickListener {
+        binding.btnAllowedChannelsInfo.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.exclude_channels_title)
+                .setMessage(R.string.allowed_channels_info)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
+
+        binding.rowAllowedChannels.setOnClickListener {
             if (prefs.isInCooldown()) {
                 showCooldownLockedToast()
                 return@setOnClickListener
             }
-            if (supportFragmentManager.findFragmentByTag("exclude_channels") != null) return@setOnClickListener
-            ExcludeChannelsSheet.newInstance(0).apply {
+            if (supportFragmentManager.findFragmentByTag("allowed_channels") != null) return@setOnClickListener
+            AllowedChannelsSheet.newInstance(0).apply {
                 onChanged = {
                     renderPremiumCard()
                     renderSmartTimerProControls()
                 }
-            }.show(supportFragmentManager, "exclude_channels")
+            }.show(supportFragmentManager, "allowed_channels")
         }
 
         binding.rowSimpleView.setOnClickListener {
@@ -391,6 +400,11 @@ class SettingsActivity : AppCompatActivity() {
         binding.smartTimerGroup.alpha = if (locked) 0.5f else 1f
         binding.badgeProRecovery.visibility = proBadgeVis
         binding.badgeProCooldown.visibility = proBadgeVis
+        binding.txtAllowedChannelsCount.text = getString(
+            R.string.exclude_channels_count,
+            prefs.getExcludedChannels().size,
+            prefs.maxExcludedChannels,
+        )
 
         val previewActive = prefs.isActiveRecoveryPreviewActive()
         val canPreview = prefs.canStartActiveRecoveryPreview()

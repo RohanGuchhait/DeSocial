@@ -876,7 +876,7 @@ class AppPrefs(context: Context) {
         private const val GUIDE_DURATION_MS = DAY_MS
         private const val PREVIEW_DURATION_MS = 7L * DAY_MS
 
-        const val MAX_EXCLUDED_CHANNELS_FREE = 3
+        const val MAX_EXCLUDED_CHANNELS_FREE = 1
         const val MAX_EXCLUDED_CHANNELS_PREMIUM = 10
         const val DEFAULT_AUTO_RECOVERY_SECONDS = 2
         const val DEFAULT_COOLDOWN_MINUTES = 5
