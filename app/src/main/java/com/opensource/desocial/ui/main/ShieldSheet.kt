@@ -1,5 +1,6 @@
 package com.opensource.desocial.ui.main
 
+import android.content.DialogInterface
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -29,6 +30,8 @@ class ShieldSheet : BottomSheetDialogFragment() {
 
     private var _binding: SheetShieldBinding? = null
     private val binding get() = _binding!!
+
+    var onDismissed: (() -> Unit)? = null
 
     private lateinit var prefs: AppPrefs
     private var scrollHintVisible = false
@@ -237,6 +240,11 @@ class ShieldSheet : BottomSheetDialogFragment() {
     }
 
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
+
+    override fun onDismiss(dialog: DialogInterface) {
+        super.onDismiss(dialog)
+        onDismissed?.invoke()
+    }
 
     override fun onDestroyView() {
         super.onDestroyView()

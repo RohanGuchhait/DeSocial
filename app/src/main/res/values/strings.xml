@@ -13,7 +13,7 @@
     <string name="guide_title">One Time Tasks</string>
     <string name="guide_progress">%1$d/3</string>
     <string name="guide_manage_title">Tap the + icon in the top bar</string>
-    <string name="guide_shield_title">Tap the Shield option on any platform</string>
+    <string name="guide_shield_title">Tap the Shield icon on any platform</string>
     <string name="guide_home_title">Add an app to your Home Screen</string>
     <string name="guide_all_done">You\'re all set</string>
     <string name="search_platforms">Search platforms</string>

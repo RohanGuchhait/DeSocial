@@ -27,6 +27,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.opensource.desocial.R
@@ -38,6 +39,7 @@ import com.opensource.desocial.databinding.PageSmartTimerBinding
 import com.opensource.desocial.databinding.PageTaskBoardBinding
 import com.opensource.desocial.databinding.SheetActiveRecoveryIntroBinding
 import com.opensource.desocial.model.Platform
+import com.opensource.desocial.model.ShieldFilters
 import com.opensource.desocial.model.SupportedPlatforms
 import com.opensource.desocial.ui.settings.PremiumActivity
 import com.opensource.desocial.ui.settings.SettingsActivity
@@ -336,6 +338,7 @@ class MainActivity : AppCompatActivity() {
             onAddShortcut = { pinShortcut(it) }
         )
         binding.recyclerPlatforms.layoutManager = LinearLayoutManager(this)
+        (binding.recyclerPlatforms.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         binding.recyclerPlatforms.adapter = adapter
     }
 
@@ -459,7 +462,12 @@ class MainActivity : AppCompatActivity() {
     private fun refreshPlatforms() {
         val enabled = prefs.enabledPlatformIds
         val visible = SupportedPlatforms.all.filter { it.id in enabled }
-        adapter.submitList(visible, ShortcutHelper.pinnedPlatformIds(this))
+        val filterCounts = visible.associate { platform ->
+            val count = ShieldFilters.sectionsFor(platform.id)
+                .sumOf { section -> section.filters.count { prefs.isFilterEnabled(it.id) } }
+            platform.id to count
+        }
+        adapter.submitList(visible, ShortcutHelper.pinnedPlatformIds(this), filterCounts)
 
         val hasItems = visible.isNotEmpty()
         binding.cardEmptyState.visibility = if (hasItems) View.GONE else View.VISIBLE
@@ -709,7 +717,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun openShieldSheet(platform: Platform) {
         completeGuideTask(deferCelebration = true) { prefs.guideDoneShield = true }
-        ShieldSheet.newInstance(platform.id).show(supportFragmentManager, "shield")
+        ShieldSheet.newInstance(platform.id).apply {
+            onDismissed = { refreshPlatforms() }
+        }.show(supportFragmentManager, "shield")
     }
 
     private fun openPlatform(platform: Platform) {
