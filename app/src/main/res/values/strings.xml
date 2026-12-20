@@ -12,9 +12,9 @@
     <string name="empty_add_hint">Tap to choose the platforms you want here</string>
     <string name="guide_title">One Time Tasks</string>
     <string name="guide_progress">%1$d/3</string>
-    <string name="guide_manage_title">Tap + icon at the top bar</string>
-    <string name="guide_shield_title">Tap Shield option of any platform</string>
-    <string name="guide_home_title">Add app to your Home Screen</string>
+    <string name="guide_manage_title">Tap the + icon in the top bar</string>
+    <string name="guide_shield_title">Tap the Shield option on any platform</string>
+    <string name="guide_home_title">Add an app to your Home Screen</string>
     <string name="guide_all_done">You\'re all set</string>
     <string name="search_platforms">Search platforms</string>
     <string name="shield">Shield</string>
@@ -29,7 +29,7 @@
     <string name="shield_section_distractions">Distractions</string>
     <string name="shield_section_customization">Customization</string>
     <string name="shield_tier_basic">Basic</string>
-    <string name="shield_tier_advance">Advance</string>
+    <string name="shield_tier_advance">Advanced</string>
     <string name="shield_manage">Manage</string>
     <string name="filter_unavailable">Currently unavailable</string>
     <string name="sync_section">Sync</string>
@@ -100,7 +100,7 @@
     <string name="filter_remove_search_suggestions">Remove Search Suggestions</string>
     <string name="filter_remove_home_feed">Remove Home Feed</string>
     <string name="filter_remove_posts">Remove Posts</string>
-    <string name="filter_remove_thumbnail">Remove Thumbnail</string>
+    <string name="filter_remove_thumbnail">Remove Thumbnails</string>
     <string name="filter_minimalist">Minimalist</string>
     <string name="filter_channel_about">Channel About</string>
     <string name="filter_channel_banner">Channel Banner</string>
@@ -110,8 +110,8 @@
     <string name="cooldown_subtitle">You\'ve reached your time limit</string>
     <string name="cooldown_label">Cooldown</string>
     <string name="close_app">Close App</string>
-    <string name="watch_ad_restore">Watch an Ad to restore 30min</string>
-    <string name="watch_ad_restore_test">Watch an Ad to restore 10s</string>
+    <string name="watch_ad_restore">Watch an ad to restore 30 min</string>
+    <string name="watch_ad_restore_test">Watch an ad to restore 10s</string>
     <string name="watch_ad_loading">Loading ad…</string>
     <string name="ad_load_failed">Could not load ad right now. Try again.</string>
     <string name="ad_reward_granted">30 minutes restored</string>
@@ -168,7 +168,7 @@
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="no_file_picker">No file picker app available</string>
-    <string name="data_section">Websites Data</string>
+    <string name="data_section">Website Data</string>
     <string name="data_tile_subtitle">Clear saved data</string>
     <string name="data_subtitle">Delete saved cookies and website storage</string>
     <string name="clear_platform_data_title">Delete %1$s data?</string>
@@ -185,7 +185,7 @@
     <string name="open_in_app_prompts_title">Hide App Prompts</string>
     <string name="state_enabled">Enabled</string>
     <string name="state_disabled">Disabled</string>
-    <string name="open_in_app_prompts_subtitle">Hide banners asking to open websites in their native app</string>
+    <string name="open_in_app_prompts_subtitle">Hide banners asking to open websites in their native apps</string>
     <string name="other_section">Others</string>
     <string name="simple_view_title">Simple View</string>
     <string name="simple_view_subtitle">Use simplified titles and shield icons</string>
@@ -211,7 +211,7 @@
     <string name="premium_title">DeSocial Premium</string>
     <string name="premium_badge_pro">PRO</string>
     <string name="premium_badge_free_preview">TRIAL</string>
-    <string name="premium_status_free">Unlock stricter timer &amp; Active Recovery</string>
+    <string name="premium_status_free">Unlock a stricter timer &amp; Active Recovery</string>
     <string name="premium_status_active">Active</string>
     <string name="premium_badge_active">Active</string>
     <string name="premium_badge_preview">TRIAL • %1$s</string>
@@ -235,7 +235,7 @@
     <string name="premium_cancel_anytime">Cancel anytime in Google Play</string>
     <string name="premium_manage_subscription">Manage subscription</string>
     <string name="premium_restore_purchase">Restore purchase</string>
-    <string name="premium_preview_started">7-day Active Recovery preview started</string>
+    <string name="premium_preview_started">7-day Active Recovery trial started</string>
     <string name="premium_billing_unavailable">Play Store billing is unavailable right now</string>
     <string name="premium_restore_found">Premium subscription restored</string>
     <string name="premium_restore_none">No active subscription found</string>
