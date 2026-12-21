@@ -115,17 +115,6 @@
             android:paddingTop="10dp"
             android:paddingBottom="32dp">
 
-            <TextView
-                android:id="@+id/txtSocialMediaHeader"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginBottom="10dp"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/social_media"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
-
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardWebsitesList"
                 android:layout_width="match_parent"
@@ -142,46 +131,6 @@
                     android:orientation="vertical"
                     android:padding="8dp" />
             </com.google.android.material.card.MaterialCardView>
-
-            <TextView
-                android:id="@+id/txtOtherWebsitesHeader"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginTop="24dp"
-                android:layout_marginBottom="10dp"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/other_websites"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
-
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardOtherWebsites"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone"
-                app:cardBackgroundColor="@color/surface_card"
-                app:cardCornerRadius="24dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
-                <LinearLayout
-                    android:id="@+id/otherWebsitesContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="8dp" />
-            </com.google.android.material.card.MaterialCardView>
-
-            <TextView
-                android:id="@+id/txtNoOtherWebsites"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:text="@string/no_other_websites"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/txtEmptySearch"

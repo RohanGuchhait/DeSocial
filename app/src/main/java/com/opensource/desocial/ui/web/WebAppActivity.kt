@@ -61,7 +61,6 @@ import com.opensource.desocial.data.WebDataCleaner
 import com.opensource.desocial.data.WebsiteThemeMode
 import com.opensource.desocial.databinding.ActivityWebAppBinding
 import com.opensource.desocial.model.Platform
-import com.opensource.desocial.model.SupportedPlatforms
 import com.opensource.desocial.util.RewardedAdHelper
 import com.opensource.desocial.util.formatDuration
 
@@ -253,6 +252,7 @@ class WebAppActivity : AppCompatActivity() {
         pauseWebMedia()
         binding.webView.onPause()
         popupWebView?.onPause()
+        CookieManager.getInstance().flush()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -294,7 +294,7 @@ class WebAppActivity : AppCompatActivity() {
     private fun resolvePlatform(intent: Intent?): Platform? {
         val idFromExtra = intent?.getStringExtra(EXTRA_PLATFORM_ID)
         val idFromUri = intent?.data?.lastPathSegment
-        return SupportedPlatforms.findById(idFromExtra ?: idFromUri)
+        return prefs.findPlatformById(idFromExtra ?: idFromUri)
     }
 
     @Suppress("DEPRECATION")
@@ -527,14 +527,13 @@ class WebAppActivity : AppCompatActivity() {
     }
 
     // Keeps real window.open popups attached to WebViewTransport so window.opener.postMessage
-    // and window.close() work for OAuth flows like "Continue with Google".
+    // and window.close() work for popup auth flows.
     private fun openPopupWindow(isDialog: Boolean, resultMsg: Message?): Boolean {
         val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
         closePopupWindow()
 
         val popup = NestedScrollWebView(this)
         configureWebViewSettings(popup)
-        popup.settings.userAgentString = popup.settings.userAgentString.replace("; wv)", ")")
         applyWebThemeTo(popup)
 
         var hasCommittedFirstLoad = false
@@ -747,7 +746,7 @@ class WebAppActivity : AppCompatActivity() {
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return
         val host = uri.host?.lowercase()?.removePrefix("www.") ?: return
-        if (host.isNotEmpty() && !WebDataCleaner.isMainPlatformHost(host)) {
+        if (host.isNotEmpty()) {
             prefs.recordVisitedHost(host)
         }
     }

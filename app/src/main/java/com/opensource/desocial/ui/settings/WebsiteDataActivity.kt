@@ -16,16 +16,16 @@ import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.FaviconCache
 import com.opensource.desocial.data.WebDataCleaner
+import com.opensource.desocial.data.WebsiteDataItem
 import com.opensource.desocial.databinding.ActivityWebsiteDataBinding
 import com.opensource.desocial.databinding.ItemPlatformDataBinding
 import com.opensource.desocial.model.Platform
-import com.opensource.desocial.model.SupportedPlatforms
 
 class WebsiteDataActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityWebsiteDataBinding
     private lateinit var prefs: AppPrefs
-    private var otherHosts: List<String> = emptyList()
+    private var websiteItems: List<WebsiteDataItem> = emptyList()
     private var currentQuery: String = ""
     private var activeToast: Toast? = null
 
@@ -53,13 +53,13 @@ class WebsiteDataActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) = Unit
         })
 
-        reloadOtherWebsites()
+        reloadWebsites()
     }
 
-    private fun reloadOtherWebsites() {
-        WebDataCleaner.loadOtherWebsiteHosts(prefs) { hosts ->
+    private fun reloadWebsites() {
+        WebDataCleaner.loadWebsitesWithData(prefs) { items ->
             if (!isDestroyed) {
-                otherHosts = hosts
+                websiteItems = items
                 renderWebsites()
             }
         }
@@ -67,26 +67,28 @@ class WebsiteDataActivity : AppCompatActivity() {
 
     private fun renderWebsites() {
         val normalized = currentQuery.lowercase()
-        val platforms = if (normalized.isEmpty()) {
-            SupportedPlatforms.all
+        val filtered = if (normalized.isEmpty()) {
+            websiteItems
         } else {
-            SupportedPlatforms.all.filter {
-                it.name.lowercase().contains(normalized) || it.host.lowercase().contains(normalized)
+            websiteItems.filter {
+                it.platform.name.lowercase().contains(normalized) ||
+                    it.platform.host.lowercase().contains(normalized)
             }
-        }
-        val filteredOthers = if (normalized.isEmpty()) {
-            otherHosts
-        } else {
-            otherHosts.filter { it.lowercase().contains(normalized) }
         }
 
         val inflater = LayoutInflater.from(this)
-
         binding.platformDataContainer.removeAllViews()
-        val hasSocial = platforms.isNotEmpty()
-        binding.txtSocialMediaHeader.visibility = if (hasSocial) View.VISIBLE else View.GONE
-        binding.cardWebsitesList.visibility = if (hasSocial) View.VISIBLE else View.GONE
-        for (platform in platforms) {
+        val hasItems = filtered.isNotEmpty()
+        binding.cardWebsitesList.visibility = if (hasItems) View.VISIBLE else View.GONE
+        binding.txtEmptySearch.visibility = if (!hasItems) View.VISIBLE else View.GONE
+        if (!hasItems) {
+            binding.txtEmptySearch.setText(
+                if (normalized.isEmpty()) R.string.no_website_data else R.string.no_websites_found,
+            )
+        }
+
+        for (entry in filtered) {
+            val platform = entry.platform
             val row = ItemPlatformDataBinding.inflate(inflater, binding.platformDataContainer, false)
             row.txtName.text = platform.name
             row.txtUrl.text = platform.host
@@ -96,40 +98,15 @@ class WebsiteDataActivity : AppCompatActivity() {
                     row.imgLogo.setImageBitmap(bitmap)
                 }
             }
-            row.root.setOnClickListener { confirmClearPlatformData(platform) }
-            binding.platformDataContainer.addView(row.root)
-        }
-
-        binding.otherWebsitesContainer.removeAllViews()
-        val hasOthers = filteredOthers.isNotEmpty()
-        val showOtherSection = hasOthers || normalized.isEmpty()
-        binding.txtOtherWebsitesHeader.visibility = if (showOtherSection) View.VISIBLE else View.GONE
-        binding.cardOtherWebsites.visibility = if (hasOthers) View.VISIBLE else View.GONE
-        binding.txtNoOtherWebsites.visibility =
-            if (!hasOthers && normalized.isEmpty()) View.VISIBLE else View.GONE
-
-        for (host in filteredOthers) {
-            val row = ItemPlatformDataBinding.inflate(inflater, binding.otherWebsitesContainer, false)
-            val sitePlatform = Platform(
-                id = "host_${host.replace('.', '_')}",
-                name = host.substringBefore('.').replaceFirstChar { it.uppercaseChar() },
-                host = host,
-                url = "https://$host",
-            )
-            row.txtName.text = sitePlatform.name
-            row.txtUrl.text = host
-            row.imgLogo.tag = sitePlatform.id
-            FaviconCache.load(this, sitePlatform) { bitmap ->
-                if (row.imgLogo.tag == sitePlatform.id) {
-                    row.imgLogo.setImageBitmap(bitmap)
+            row.root.setOnClickListener {
+                if (entry.isBuiltIn) {
+                    confirmClearPlatformData(platform)
+                } else {
+                    confirmClearOtherHost(platform.host)
                 }
             }
-            row.root.setOnClickListener { confirmClearOtherHost(host) }
-            binding.otherWebsitesContainer.addView(row.root)
+            binding.platformDataContainer.addView(row.root)
         }
-
-        binding.txtEmptySearch.visibility =
-            if (normalized.isNotEmpty() && !hasSocial && !hasOthers) View.VISIBLE else View.GONE
     }
 
     private fun confirmClearPlatformData(platform: Platform) {
@@ -137,9 +114,10 @@ class WebsiteDataActivity : AppCompatActivity() {
             title = getString(R.string.clear_platform_data_title, platform.name),
             message = getString(R.string.clear_platform_data_message),
         ) {
-            WebDataCleaner.clearPlatformData(platform) {
+            WebDataCleaner.clearPlatformData(platform, prefs) {
                 if (!isDestroyed) {
                     showToast(getString(R.string.clear_platform_data_done, platform.name))
+                    reloadWebsites()
                 }
             }
         }
@@ -153,7 +131,7 @@ class WebsiteDataActivity : AppCompatActivity() {
             WebDataCleaner.clearHostData(host, prefs) {
                 if (!isDestroyed) {
                     showToast(getString(R.string.clear_platform_data_done, host))
-                    reloadOtherWebsites()
+                    reloadWebsites()
                 }
             }
         }
@@ -167,7 +145,7 @@ class WebsiteDataActivity : AppCompatActivity() {
             WebDataCleaner.clearAllWebsiteData(this) {
                 if (!isDestroyed) {
                     showToast(getString(R.string.clear_all_data_done))
-                    reloadOtherWebsites()
+                    reloadWebsites()
                 }
             }
         }

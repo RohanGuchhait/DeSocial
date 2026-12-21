@@ -2,7 +2,9 @@ package com.opensource.desocial.data
 
 import android.content.Context
 import androidx.core.content.edit
+import com.opensource.desocial.model.Platform
 import com.opensource.desocial.model.RecommendedFilters
+import com.opensource.desocial.model.SupportedPlatforms
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -72,6 +74,72 @@ class AppPrefs(context: Context) {
         val updated = enabledPlatformIds.toMutableSet()
         if (enabled) updated.add(platformId) else updated.remove(platformId)
         enabledPlatformIds = updated
+    }
+
+    fun getCustomPlatforms(): List<Platform> {
+        val raw = prefs.getString(KEY_CUSTOM_PLATFORMS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val name = obj.optString("name").trim()
+                    val host = obj.optString("host").trim()
+                    val url = obj.optString("url").trim()
+                    if (id.isEmpty() || host.isEmpty()) continue
+                    add(
+                        Platform(
+                            id = id,
+                            name = name.ifEmpty { host },
+                            host = host,
+                            url = url.ifEmpty { "https://$host" },
+                        ),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun addCustomPlatform(platform: Platform) {
+        val current = getCustomPlatforms().toMutableList()
+        if (current.none { it.id == platform.id || it.host.equals(platform.host, ignoreCase = true) }) {
+            current.add(platform)
+            saveCustomPlatforms(current)
+        }
+        setPlatformEnabled(platform.id, true)
+    }
+
+    fun removeCustomPlatform(platformId: String) {
+        val updated = getCustomPlatforms().filterNot { it.id == platformId }
+        saveCustomPlatforms(updated)
+        setPlatformEnabled(platformId, false)
+    }
+
+    fun getAllAvailablePlatforms(): List<Platform> {
+        return SupportedPlatforms.all + getCustomPlatforms()
+    }
+
+    fun findPlatformById(id: String?): Platform? {
+        if (id.isNullOrBlank()) return null
+        return SupportedPlatforms.findById(id) ?: getCustomPlatforms().firstOrNull { it.id == id }
+    }
+
+    private fun saveCustomPlatforms(list: List<Platform>) {
+        val arr = JSONArray()
+        for (platform in list) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", platform.id)
+                    put("name", platform.name)
+                    put("host", platform.host)
+                    put("url", platform.url)
+                },
+            )
+        }
+        prefs.edit { putString(KEY_CUSTOM_PLATFORMS, arr.toString()) }
     }
 
     fun isFilterEnabled(filterId: String): Boolean {
@@ -293,6 +361,20 @@ class AppPrefs(context: Context) {
         set(value) {
             prefs.edit { putBoolean(KEY_HIDE_OPEN_IN_APP_PROMPTS, value) }
         }
+
+    fun getShortcutPinAttempts(platformId: String): Int {
+        return prefs.getInt("$KEY_SHORTCUT_ATTEMPTS_PREFIX$platformId", 0)
+    }
+
+    fun incrementShortcutPinAttempts(platformId: String): Int {
+        val next = getShortcutPinAttempts(platformId) + 1
+        prefs.edit { putInt("$KEY_SHORTCUT_ATTEMPTS_PREFIX$platformId", next) }
+        return next
+    }
+
+    fun clearShortcutPinAttempts(platformId: String) {
+        prefs.edit { remove("$KEY_SHORTCUT_ATTEMPTS_PREFIX$platformId") }
+    }
 
     var guideDoneManage: Boolean
         get() = prefs.getBoolean(KEY_GUIDE_DONE_MANAGE, false)
@@ -832,6 +914,7 @@ class AppPrefs(context: Context) {
         private const val PREFS_NAME = "desocial_prefs"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_ENABLED_PLATFORMS = "enabled_platforms"
+        private const val KEY_CUSTOM_PLATFORMS = "custom_platforms"
         private const val KEY_EXCLUDED_CHANNELS = "excluded_youtube_channels"
         private const val KEY_DEVELOPER_MODE = "developer_mode"
         private const val KEY_CLEAR_SYNC = "clear_sync"
@@ -858,6 +941,7 @@ class AppPrefs(context: Context) {
         private const val KEY_GUIDE_DONE_MANAGE = "guide_done_manage"
         private const val KEY_GUIDE_DONE_SHIELD = "guide_done_shield"
         private const val KEY_GUIDE_DONE_HOME = "guide_done_home"
+        private const val KEY_SHORTCUT_ATTEMPTS_PREFIX = "shortcut_pin_attempts_"
         private const val KEY_GUIDE_AUTO_SWIPED = "guide_auto_swiped"
         private const val KEY_PREMIUM_SUBSCRIBED = "premium_subscribed"
         private const val KEY_PREMIUM_PREVIEW_STARTED_MS = "premium_preview_started_ms"

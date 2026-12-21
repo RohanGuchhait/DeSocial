@@ -7,6 +7,12 @@ import android.webkit.WebView
 import android.webkit.WebViewDatabase
 import androidx.core.net.toUri
 import com.opensource.desocial.model.Platform
+import com.opensource.desocial.model.SupportedPlatforms
+
+data class WebsiteDataItem(
+    val platform: Platform,
+    val isBuiltIn: Boolean,
+)
 
 object WebDataCleaner {
 
@@ -33,21 +39,81 @@ object WebDataCleaner {
         }
     }
 
-    fun loadOtherWebsiteHosts(prefs: AppPrefs, onResult: (List<String>) -> Unit) {
-        val hosts = prefs.visitedOtherHosts
-            .filterNot { isMainPlatformHost(it) }
+    fun loadWebsitesWithData(prefs: AppPrefs, onResult: (List<WebsiteDataItem>) -> Unit) {
+        val visited = prefs.visitedOtherHosts
+            .map { it.lowercase().removePrefix("www.") }
+            .filter { it.isNotEmpty() }
             .toMutableSet()
 
         WebStorage.getInstance().getOrigins { origins ->
+            val storageHosts = HashSet<String>()
             origins?.keys?.forEach { key ->
                 val origin = key as? String ?: return@forEach
                 val host = origin.toUri().host?.lowercase()?.removePrefix("www.") ?: return@forEach
-                if (host.isNotEmpty() && !isMainPlatformHost(host)) {
-                    hosts.add(host)
+                if (host.isNotEmpty()) {
+                    storageHosts.add(host)
                 }
             }
-            onResult(hosts.sorted())
+
+            val allKnownHosts = visited + storageHosts
+            val items = mutableListOf<WebsiteDataItem>()
+            val seenHosts = HashSet<String>()
+
+            for (platform in SupportedPlatforms.all) {
+                if (hasBuiltInPlatformData(platform, allKnownHosts)) {
+                    seenHosts.add(platform.host.lowercase())
+                    items.add(WebsiteDataItem(platform = platform, isBuiltIn = true))
+                }
+            }
+
+            val customByHost = (prefs.getCustomPlatforms() + SupportedPlatforms.recommended)
+                .associateBy { it.host.lowercase().removePrefix("www.") }
+
+            val otherHosts = allKnownHosts
+                .filterNot { isMainPlatformHost(it) }
+                .toMutableSet()
+
+            for (custom in prefs.getCustomPlatforms()) {
+                val hostKey = custom.host.lowercase().removePrefix("www.")
+                if (hostKey !in otherHosts && !isMainPlatformHost(hostKey) && hasHostCookies(hostKey)) {
+                    otherHosts.add(hostKey)
+                }
+            }
+
+            for (host in otherHosts.sorted()) {
+                if (!seenHosts.add(host)) continue
+                val existing = customByHost[host]
+                val platform = existing ?: Platform(
+                    id = "host_${host.replace('.', '_')}",
+                    name = host.substringBefore('.').replaceFirstChar { it.uppercaseChar() },
+                    host = host,
+                    url = "https://$host",
+                )
+                items.add(WebsiteDataItem(platform = platform, isBuiltIn = false))
+            }
+
+            onResult(items)
         }
+    }
+
+    private fun hasBuiltInPlatformData(platform: Platform, knownHosts: Set<String>): Boolean {
+        val rootDomains = platformDomains[platform.id] ?: listOf(platform.host)
+        val hasKnownHost = knownHosts.any { host ->
+            rootDomains.any { root -> host == root || host.endsWith(".$root") }
+        }
+        if (hasKnownHost) return true
+
+        val cookieHosts = platformCookieHosts[platform.id] ?: listOf(platform.host, "www.${platform.host}")
+        val cookieManager = CookieManager.getInstance()
+        return cookieHosts.any { host ->
+            !cookieManager.getCookie("https://$host").isNullOrBlank()
+        }
+    }
+
+    private fun hasHostCookies(host: String): Boolean {
+        val cookieManager = CookieManager.getInstance()
+        return !cookieManager.getCookie("https://$host").isNullOrBlank() ||
+            !cookieManager.getCookie("https://www.$host").isNullOrBlank()
     }
 
     fun clearHostData(host: String, prefs: AppPrefs, onComplete: () -> Unit) {
@@ -69,11 +135,17 @@ object WebDataCleaner {
         }
     }
 
-    fun clearPlatformData(platform: Platform, onComplete: () -> Unit) {
+    fun clearPlatformData(platform: Platform, prefs: AppPrefs, onComplete: () -> Unit) {
         val rootDomains = platformDomains[platform.id] ?: listOf(platform.host)
         val hosts = platformCookieHosts[platform.id] ?: listOf(platform.host, "www.${platform.host}")
 
         expireCookiesForHosts(hosts, rootDomains)
+        for (visited in prefs.visitedOtherHosts) {
+            val normalized = visited.lowercase().removePrefix("www.")
+            if (rootDomains.any { root -> normalized == root || normalized.endsWith(".$root") }) {
+                prefs.removeVisitedHost(normalized)
+            }
+        }
 
         val storage = WebStorage.getInstance()
         storage.getOrigins { origins ->

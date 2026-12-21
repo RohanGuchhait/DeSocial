@@ -258,6 +258,18 @@
                     android:nestedScrollingEnabled="false"
                     android:visibility="gone" />
 
+                <TextView
+                    android:id="@+id/txtTapToOpenHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:alpha="0.7"
+                    android:gravity="center"
+                    android:text="@string/tap_platform_to_open"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>

@@ -9,9 +9,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
@@ -27,8 +29,10 @@ import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.FilterSync
@@ -38,7 +42,7 @@ import com.opensource.desocial.databinding.PageSmartTimerBinding
 import com.opensource.desocial.databinding.PageTaskBoardBinding
 import com.opensource.desocial.databinding.SheetActiveRecoveryIntroBinding
 import com.opensource.desocial.model.Platform
-import com.opensource.desocial.model.SupportedPlatforms
+import com.opensource.desocial.model.ShieldFilters
 import com.opensource.desocial.ui.settings.PremiumActivity
 import com.opensource.desocial.ui.settings.SettingsActivity
 import com.opensource.desocial.ui.web.WebAppActivity
@@ -148,6 +152,11 @@ class MainActivity : AppCompatActivity() {
     }
     private val shortcutPinnedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            val platformId = intent?.getStringExtra(EXTRA_PINNED_PLATFORM_ID)
+            if (!platformId.isNullOrEmpty()) {
+                prefs.clearShortcutPinAttempts(platformId)
+            }
+            completeGuideTask { prefs.guideDoneHome = true }
             refreshPinnedShortcuts()
         }
     }
@@ -336,6 +345,7 @@ class MainActivity : AppCompatActivity() {
             onAddShortcut = { pinShortcut(it) }
         )
         binding.recyclerPlatforms.layoutManager = LinearLayoutManager(this)
+        (binding.recyclerPlatforms.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         binding.recyclerPlatforms.adapter = adapter
     }
 
@@ -458,17 +468,28 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshPlatforms() {
         val enabled = prefs.enabledPlatformIds
-        val visible = SupportedPlatforms.all.filter { it.id in enabled }
-        adapter.submitList(visible, ShortcutHelper.pinnedPlatformIds(this))
+        val visible = prefs.getAllAvailablePlatforms().filter { it.id in enabled }
+        val filterCounts = visible.associate { platform ->
+            val count = ShieldFilters.sectionsFor(platform.id)
+                .sumOf { section -> section.filters.count { prefs.isFilterEnabled(it.id) } }
+            platform.id to count
+        }
+        val pinnedIds = ShortcutHelper.pinnedPlatformIds(this)
+        pinnedIds.forEach { prefs.clearShortcutPinAttempts(it) }
+        adapter.submitList(visible, pinnedIds, filterCounts)
+        ShortcutHelper.syncDynamicShortcuts(this, visible)
 
         val hasItems = visible.isNotEmpty()
         binding.cardEmptyState.visibility = if (hasItems) View.GONE else View.VISIBLE
         binding.recyclerPlatforms.visibility = if (hasItems) View.VISIBLE else View.GONE
+        binding.txtTapToOpenHint.visibility = if (hasItems) View.VISIBLE else View.GONE
         refreshQuickGuide()
     }
 
     private fun refreshPinnedShortcuts() {
-        adapter.updatePinnedIds(ShortcutHelper.pinnedPlatformIds(this))
+        val pinnedIds = ShortcutHelper.pinnedPlatformIds(this)
+        pinnedIds.forEach { prefs.clearShortcutPinAttempts(it) }
+        adapter.updatePinnedIds(pinnedIds)
     }
 
     private fun completeGuideTask(deferCelebration: Boolean = false, markDone: () -> Unit) {
@@ -709,7 +730,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun openShieldSheet(platform: Platform) {
         completeGuideTask(deferCelebration = true) { prefs.guideDoneShield = true }
-        ShieldSheet.newInstance(platform.id).show(supportFragmentManager, "shield")
+        ShieldSheet.newInstance(platform.id).apply {
+            onDismissed = { refreshPlatforms() }
+        }.show(supportFragmentManager, "shield")
     }
 
     private fun openPlatform(platform: Platform) {
@@ -718,12 +741,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun pinShortcut(platform: Platform) {
         if (platform.id in ShortcutHelper.pinnedPlatformIds(this)) {
+            prefs.clearShortcutPinAttempts(platform.id)
             completeGuideTask { prefs.guideDoneHome = true }
             refreshPinnedShortcuts()
             Toast.makeText(this, R.string.shortcut_already_added, Toast.LENGTH_SHORT).show()
             return
         }
-        val callbackIntent = Intent(ACTION_SHORTCUT_PINNED).setPackage(packageName)
+
+        if (!ShortcutHelper.isPinSupported(this) || prefs.getShortcutPinAttempts(platform.id) >= 2) {
+            showShortcutBlockedDialog(platform)
+            return
+        }
+
+        requestPinShortcutNow(platform)
+    }
+
+    private fun requestPinShortcutNow(platform: Platform) {
+        val callbackIntent = Intent(ACTION_SHORTCUT_PINNED)
+            .setPackage(packageName)
+            .putExtra(EXTRA_PINNED_PLATFORM_ID, platform.id)
         val callback = PendingIntent.getBroadcast(
             this,
             platform.id.hashCode(),
@@ -732,10 +768,26 @@ class MainActivity : AppCompatActivity() {
         ).intentSender
         val requested = ShortcutHelper.pinPlatformShortcut(this, platform, callback)
         if (requested) {
-            completeGuideTask(deferCelebration = true) { prefs.guideDoneHome = true }
+            prefs.incrementShortcutPinAttempts(platform.id)
+            Toast.makeText(this, R.string.shortcut_added, Toast.LENGTH_SHORT).show()
+        } else {
+            showShortcutBlockedDialog(platform)
         }
-        val messageRes = if (requested) R.string.shortcut_added else R.string.shortcut_unsupported
-        Toast.makeText(this, messageRes, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showShortcutBlockedDialog(platform: Platform) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.shortcut_blocked_title)
+            .setMessage(R.string.shortcut_blocked_message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.shortcut_open_settings) { _, _ ->
+                prefs.clearShortcutPinAttempts(platform.id)
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+                startActivity(intent)
+            }
+            .show()
     }
 
     private fun dpToPx(dp: Float): Float = dp * resources.displayMetrics.density
@@ -780,5 +832,6 @@ class MainActivity : AppCompatActivity() {
         private const val PROGRESS_MAX = 10_000
         private const val STATE_SLIDE_OFFSET = "slide_offset"
         private const val ACTION_SHORTCUT_PINNED = "com.opensource.desocial.ACTION_SHORTCUT_PINNED"
+        private const val EXTRA_PINNED_PLATFORM_ID = "pinned_platform_id"
     }
 }
