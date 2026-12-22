@@ -44,8 +44,7 @@ class PlatformAdapter(
                 return oldItem == newItem &&
                     (oldItem.id in oldPinned) == (newItem.id in pinnedPlatformIds) &&
                     oldCounts[oldItem.id] == filterCounts[newItem.id] &&
-                    (oldPos == 0) == (newPos == 0) &&
-                    (oldPos == oldItems.lastIndex) == (newPos == platforms.lastIndex)
+                    (oldPos == 0) == (newPos == 0)
             }
         })
         items = platforms
@@ -78,7 +77,6 @@ class PlatformAdapter(
         holder.bind(
             platform = items[position],
             isFirst = position == 0,
-            isLast = position == items.lastIndex,
         )
     }
 
@@ -88,18 +86,17 @@ class PlatformAdapter(
         private val binding: ItemPlatformCardBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(platform: Platform, isFirst: Boolean, isLast: Boolean) {
+        fun bind(platform: Platform, isFirst: Boolean) {
             val context = binding.root.context
             val density = context.resources.displayMetrics.density
             val outer = 24f * density
             val inner = 6f * density
             val top = if (isFirst) outer else inner
-            val bottom = if (isLast) outer else inner
             binding.cardPlatform.shapeAppearanceModel = ShapeAppearanceModel.builder()
                 .setTopLeftCorner(CornerFamily.ROUNDED, top)
                 .setTopRightCorner(CornerFamily.ROUNDED, top)
-                .setBottomLeftCorner(CornerFamily.ROUNDED, bottom)
-                .setBottomRightCorner(CornerFamily.ROUNDED, bottom)
+                .setBottomLeftCorner(CornerFamily.ROUNDED, inner)
+                .setBottomRightCorner(CornerFamily.ROUNDED, inner)
                 .build()
 
             binding.txtName.text = platform.name

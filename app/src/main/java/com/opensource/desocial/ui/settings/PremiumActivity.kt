@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.databinding.ActivityPremiumBinding
@@ -50,6 +51,14 @@ class PremiumActivity : AppCompatActivity() {
 
         prefs = AppPrefs(this)
         binding.btnBack.setOnClickListener { finish() }
+
+        binding.btnPremiumInfo.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.premium_title)
+                .setMessage(R.string.premium_timer_note)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
 
         binding.btnStartPreview.setOnClickListener {
             if (prefs.startActiveRecoveryPreview()) {

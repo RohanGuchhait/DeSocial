@@ -187,10 +187,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        binding.btnManagePlatforms.setOnClickListener {
-            completeGuideTask(deferCelebration = true) { prefs.guideDoneManage = true }
-            openManageSheet()
-        }
+        binding.btnManagePlatforms.setOnClickListener { openManageSheet() }
         binding.cardEmptyState.setOnClickListener { openManageSheet() }
         val openTimerInfo = View.OnClickListener {
             if (currentSlideOffset < 0.5f) {
@@ -225,7 +222,7 @@ class MainActivity : AppCompatActivity() {
         val active = prefs.isActiveRecoveryEnabled
         val tint = ContextCompat.getColor(
             this,
-            if (active) R.color.timer_green else R.color.text_primary,
+            if (active) R.color.timer_green else R.color.text_secondary,
         )
         binding.imgActiveRecovery.imageTintList = ColorStateList.valueOf(tint)
 
@@ -482,6 +479,7 @@ class MainActivity : AppCompatActivity() {
         val hasItems = visible.isNotEmpty()
         binding.cardEmptyState.visibility = if (hasItems) View.GONE else View.VISIBLE
         binding.recyclerPlatforms.visibility = if (hasItems) View.VISIBLE else View.GONE
+        binding.btnManagePlatforms.visibility = if (hasItems) View.VISIBLE else View.GONE
         binding.txtTapToOpenHint.visibility = if (hasItems) View.VISIBLE else View.GONE
         refreshQuickGuide()
     }
@@ -497,7 +495,7 @@ class MainActivity : AppCompatActivity() {
         markDone()
         if (!wasCompleted && prefs.isQuickGuideCompleted() && taskBoardEnabled) {
             pendingGuideCelebration = true
-            renderGuideRows(doneManage = true, doneShield = true, doneHome = true)
+            renderGuideRows(doneShield = true, doneOpen = true, doneHome = true)
             if (!deferCelebration && hasWindowFocus()) {
                 playGuideCelebrationIfPending()
             }
@@ -524,8 +522,8 @@ class MainActivity : AppCompatActivity() {
         binding.pagerDots.visibility = View.VISIBLE
         resetGuideCardVisuals()
         renderGuideRows(
-            doneManage = prefs.guideDoneManage,
             doneShield = prefs.guideDoneShield,
+            doneOpen = prefs.guideDoneOpen,
             doneHome = prefs.guideDoneHome,
         )
         updatePagerDots(currentHeaderPage)
@@ -546,11 +544,11 @@ class MainActivity : AppCompatActivity() {
         handler.postDelayed(autoSwipeToTasksRunnable, 260L)
     }
 
-    private fun renderGuideRows(doneManage: Boolean, doneShield: Boolean, doneHome: Boolean) {
-        val completedCount = listOf(doneManage, doneShield, doneHome).count { it }
+    private fun renderGuideRows(doneShield: Boolean, doneOpen: Boolean, doneHome: Boolean) {
+        val completedCount = listOf(doneShield, doneOpen, doneHome).count { it }
         taskPageBinding.txtGuideProgress.text = getString(R.string.guide_progress, completedCount)
-        applyGuideRowState(taskPageBinding.imgGuideManageIcon, taskPageBinding.txtGuideManageTitle, R.drawable.ic_add, doneManage)
         applyGuideRowState(taskPageBinding.imgGuideShieldIcon, taskPageBinding.txtGuideShieldTitle, R.drawable.ic_shield, doneShield)
+        applyGuideRowState(taskPageBinding.imgGuideOpenIcon, taskPageBinding.txtGuideOpenTitle, R.drawable.ic_open_in_new, doneOpen)
         applyGuideRowState(taskPageBinding.imgGuideHomeIcon, taskPageBinding.txtGuideHomeTitle, R.drawable.ic_add_to_home, doneHome)
     }
 
@@ -736,6 +734,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPlatform(platform: Platform) {
+        completeGuideTask(deferCelebration = true) { prefs.guideDoneOpen = true }
         startActivity(WebAppActivity.createIntent(this, platform.id))
     }
 

@@ -7,9 +7,13 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ImageSpan
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -174,7 +178,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.btnAllowedChannelsInfo.setOnClickListener {
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.exclude_channels_title)
-                .setMessage(R.string.allowed_channels_info)
+                .setMessage(buildAllowedChannelsInfoMessage())
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
         }
@@ -343,6 +347,26 @@ class SettingsActivity : AppCompatActivity() {
         stopSyncSpin()
     }
 
+    private fun buildAllowedChannelsInfoMessage(): CharSequence {
+        val placeholder = "[icon]"
+        val raw = getString(R.string.allowed_channels_info, placeholder)
+        val start = raw.indexOf(placeholder)
+        val drawable = ContextCompat.getDrawable(this, R.drawable.ic_active_recovery)?.mutate()
+        if (start < 0 || drawable == null) return raw
+
+        val iconSize = dpToPx(15f)
+        drawable.setBounds(0, 0, iconSize, iconSize)
+        drawable.setTint(ContextCompat.getColor(this, R.color.timer_green))
+        val align = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ImageSpan.ALIGN_CENTER
+        } else {
+            ImageSpan.ALIGN_BOTTOM
+        }
+        return SpannableStringBuilder(raw).apply {
+            setSpan(ImageSpan(drawable, align), start, start + placeholder.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
     private fun dpToPx(dp: Float): Int = (dp * resources.displayMetrics.density).toInt()
 
     private fun startSyncSpin() {
@@ -437,7 +461,8 @@ class SettingsActivity : AppCompatActivity() {
         )
         binding.txtToggleActiveRecovery.setText(
             when {
-                activeRecoveryEnabled || isPremium || previewActive -> R.string.active_recovery_enable
+                activeRecoveryEnabled -> R.string.state_enabled
+                isPremium || previewActive -> R.string.active_recovery_enable
                 canPreview -> R.string.active_recovery_try_free
                 else -> R.string.active_recovery_unlock
             },

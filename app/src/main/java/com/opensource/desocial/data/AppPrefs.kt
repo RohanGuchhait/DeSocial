@@ -376,16 +376,16 @@ class AppPrefs(context: Context) {
         prefs.edit { remove("$KEY_SHORTCUT_ATTEMPTS_PREFIX$platformId") }
     }
 
-    var guideDoneManage: Boolean
-        get() = prefs.getBoolean(KEY_GUIDE_DONE_MANAGE, false)
-        set(value) {
-            prefs.edit { putBoolean(KEY_GUIDE_DONE_MANAGE, value) }
-        }
-
     var guideDoneShield: Boolean
         get() = prefs.getBoolean(KEY_GUIDE_DONE_SHIELD, false)
         set(value) {
             prefs.edit { putBoolean(KEY_GUIDE_DONE_SHIELD, value) }
+        }
+
+    var guideDoneOpen: Boolean
+        get() = prefs.getBoolean(KEY_GUIDE_DONE_OPEN, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_GUIDE_DONE_OPEN, value) }
         }
 
     var guideDoneHome: Boolean
@@ -401,12 +401,12 @@ class AppPrefs(context: Context) {
         }
 
     fun isQuickGuideCompleted(): Boolean =
-        guideDoneManage && guideDoneShield && guideDoneHome
+        guideDoneShield && guideDoneOpen && guideDoneHome
 
     fun resetQuickGuide() {
         prefs.edit {
-            putBoolean(KEY_GUIDE_DONE_MANAGE, false)
             putBoolean(KEY_GUIDE_DONE_SHIELD, false)
+            putBoolean(KEY_GUIDE_DONE_OPEN, false)
             putBoolean(KEY_GUIDE_DONE_HOME, false)
             putBoolean(KEY_GUIDE_AUTO_SWIPED, false)
             remove(KEY_GUIDE_FIRST_SHOWN_MS)
@@ -415,8 +415,8 @@ class AppPrefs(context: Context) {
 
     fun dismissQuickGuide() {
         prefs.edit {
-            putBoolean(KEY_GUIDE_DONE_MANAGE, true)
             putBoolean(KEY_GUIDE_DONE_SHIELD, true)
+            putBoolean(KEY_GUIDE_DONE_OPEN, true)
             putBoolean(KEY_GUIDE_DONE_HOME, true)
         }
     }
@@ -938,8 +938,8 @@ class AppPrefs(context: Context) {
         private const val KEY_VIDEO_SPEED_ENABLED = "video_speed_enabled"
         private const val KEY_VIDEO_SPEED = "video_speed"
         private const val KEY_GUIDE_FIRST_SHOWN_MS = "guide_first_shown_ms"
-        private const val KEY_GUIDE_DONE_MANAGE = "guide_done_manage"
         private const val KEY_GUIDE_DONE_SHIELD = "guide_done_shield"
+        private const val KEY_GUIDE_DONE_OPEN = "guide_done_open"
         private const val KEY_GUIDE_DONE_HOME = "guide_done_home"
         private const val KEY_SHORTCUT_ATTEMPTS_PREFIX = "shortcut_pin_attempts_"
         private const val KEY_GUIDE_AUTO_SWIPED = "guide_auto_swiped"
