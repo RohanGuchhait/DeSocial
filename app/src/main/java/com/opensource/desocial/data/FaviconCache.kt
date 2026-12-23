@@ -13,7 +13,6 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.opensource.desocial.R
 import com.opensource.desocial.model.Platform
-import com.opensource.desocial.util.ShortcutHelper
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -83,7 +82,6 @@ object FaviconCache {
             }
 
             if (downloaded != null) {
-                ShortcutHelper.updatePinnedShortcutIfPresent(appContext, platform, downloaded)
                 mainHandler.post {
                     callbacks.forEach { it(downloaded) }
                 }

@@ -2,7 +2,6 @@ package com.opensource.desocial.ui.main
 
 import android.content.res.ColorStateList
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
@@ -10,10 +9,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.opensource.desocial.R
-import com.opensource.desocial.data.FaviconCache
 import com.opensource.desocial.databinding.ItemPlatformCardBinding
 import com.opensource.desocial.model.Platform
-import com.opensource.desocial.model.SupportedPlatforms
+import com.opensource.desocial.util.PlatformIcons
 
 class PlatformAdapter(
     private val onOpen: (Platform) -> Unit,
@@ -100,14 +98,21 @@ class PlatformAdapter(
                 .build()
 
             binding.txtName.text = platform.name
-            binding.txtUrl.text = platform.host
-
-            binding.imgLogo.tag = platform.id
-            FaviconCache.load(context, platform) { bitmap ->
-                if (binding.imgLogo.tag == platform.id) {
-                    binding.imgLogo.setImageBitmap(bitmap)
-                }
+            val filterCount = activeFilterCounts[platform.id] ?: 0
+            binding.txtFilterStatus.text = if (filterCount > 0) {
+                context.resources.getQuantityString(R.plurals.filters_active_count, filterCount, filterCount)
+            } else {
+                context.getString(R.string.filters_active_none)
             }
+
+            PlatformIcons.bindCategoryIcon(binding.imgLogo, platform.id)
+
+            binding.imgFiltersIcon.imageTintList = ColorStateList.valueOf(
+                ContextCompat.getColor(
+                    context,
+                    if (filterCount > 0) R.color.timer_green else R.color.text_secondary,
+                ),
+            )
 
             val isPinned = platform.id in pinnedIds
             binding.imgShortcutIcon.setImageResource(R.drawable.ic_add_to_home)
@@ -117,24 +122,13 @@ class PlatformAdapter(
                     if (isPinned) R.color.text_secondary else R.color.text_primary,
                 ),
             )
+            binding.imgShortcutIcon.alpha = 1f
             binding.btnShortcut.contentDescription = context.getString(
                 if (isPinned) R.string.shortcut_already_added else R.string.add_shortcut,
             )
 
-            val hasShield = SupportedPlatforms.isShieldSupported(platform.id)
-            binding.btnShield.visibility = if (hasShield) View.VISIBLE else View.GONE
-            if (hasShield) {
-                val shieldActive = (activeFilterCounts[platform.id] ?: 0) > 0
-                binding.imgShieldIcon.imageTintList = ColorStateList.valueOf(
-                    ContextCompat.getColor(
-                        context,
-                        if (shieldActive) R.color.timer_green else R.color.text_secondary,
-                    ),
-                )
-            }
-
             binding.cardPlatform.setOnClickListener { onOpen(platform) }
-            binding.btnShield.setOnClickListener { onShield(platform) }
+            binding.btnFilters.setOnClickListener { onShield(platform) }
             binding.btnShortcut.setOnClickListener { onAddShortcut(platform) }
         }
     }

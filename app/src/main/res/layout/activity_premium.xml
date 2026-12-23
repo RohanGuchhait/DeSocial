@@ -214,6 +214,16 @@
                             android:textColor="@color/on_accent"
                             android:textSize="14sp" />
                     </com.google.android.material.card.MaterialCardView>
+
+                    <TextView
+                        android:id="@+id/txtPreviewNoCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:text="@string/active_recovery_no_card"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

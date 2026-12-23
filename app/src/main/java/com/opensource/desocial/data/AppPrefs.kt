@@ -103,43 +103,9 @@ class AppPrefs(context: Context) {
         }
     }
 
-    fun addCustomPlatform(platform: Platform) {
-        val current = getCustomPlatforms().toMutableList()
-        if (current.none { it.id == platform.id || it.host.equals(platform.host, ignoreCase = true) }) {
-            current.add(platform)
-            saveCustomPlatforms(current)
-        }
-        setPlatformEnabled(platform.id, true)
-    }
-
-    fun removeCustomPlatform(platformId: String) {
-        val updated = getCustomPlatforms().filterNot { it.id == platformId }
-        saveCustomPlatforms(updated)
-        setPlatformEnabled(platformId, false)
-    }
-
-    fun getAllAvailablePlatforms(): List<Platform> {
-        return SupportedPlatforms.all + getCustomPlatforms()
-    }
-
     fun findPlatformById(id: String?): Platform? {
         if (id.isNullOrBlank()) return null
         return SupportedPlatforms.findById(id) ?: getCustomPlatforms().firstOrNull { it.id == id }
-    }
-
-    private fun saveCustomPlatforms(list: List<Platform>) {
-        val arr = JSONArray()
-        for (platform in list) {
-            arr.put(
-                JSONObject().apply {
-                    put("id", platform.id)
-                    put("name", platform.name)
-                    put("host", platform.host)
-                    put("url", platform.url)
-                },
-            )
-        }
-        prefs.edit { putString(KEY_CUSTOM_PLATFORMS, arr.toString()) }
     }
 
     fun isFilterEnabled(filterId: String): Boolean {

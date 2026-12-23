@@ -154,15 +154,36 @@ class ContentBlockerActivity : AppCompatActivity() {
 
     private fun renderTabs() {
         val selectedBg = ContextCompat.getColor(this, R.color.accent)
-        val unselectedBg = Color.TRANSPARENT
+        val unselectedBg = ContextCompat.getColor(this, R.color.surface_card)
         val selectedText = ContextCompat.getColor(this, R.color.on_accent)
         val unselectedText = ContextCompat.getColor(this, R.color.text_secondary)
         val inflater = LayoutInflater.from(this)
+        val outer = dpToPx(20).toFloat()
+        val inner = dpToPx(4).toFloat()
+        val gap = dpToPx(2)
+        val tabHeight = dpToPx(40)
+        val tabs = Tab.entries
 
         binding.tabContainer.removeAllViews()
-        for (tab in Tab.entries) {
+        tabs.forEachIndexed { index, tab ->
             val segment = ItemSettingSegmentBinding.inflate(inflater, binding.tabContainer, false)
             val isSelected = tab == activeTab
+            val isFirst = index == 0
+            val isLast = index == tabs.lastIndex
+            val leftRadius = if (isFirst) outer else inner
+            val rightRadius = if (isLast) outer else inner
+
+            segment.root.layoutParams = (segment.root.layoutParams as ViewGroup.MarginLayoutParams).apply {
+                height = tabHeight
+                marginStart = if (isFirst) 0 else gap
+                marginEnd = 0
+            }
+            segment.root.shapeAppearanceModel = ShapeAppearanceModel.builder()
+                .setTopLeftCorner(CornerFamily.ROUNDED, leftRadius)
+                .setBottomLeftCorner(CornerFamily.ROUNDED, leftRadius)
+                .setTopRightCorner(CornerFamily.ROUNDED, rightRadius)
+                .setBottomRightCorner(CornerFamily.ROUNDED, rightRadius)
+                .build()
             segment.txtSegmentLabel.setText(tab.labelRes)
             segment.root.setCardBackgroundColor(if (isSelected) selectedBg else unselectedBg)
             segment.txtSegmentLabel.setTextColor(if (isSelected) selectedText else unselectedText)

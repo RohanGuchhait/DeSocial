@@ -25,6 +25,7 @@ import com.opensource.desocial.model.ShieldFilter
 import com.opensource.desocial.model.ShieldFilterSection
 import com.opensource.desocial.model.ShieldFilters
 import com.opensource.desocial.ui.shield.ContentBlockerActivity
+import com.opensource.desocial.util.PlatformIcons
 
 class ShieldSheet : BottomSheetDialogFragment() {
 
@@ -52,7 +53,7 @@ class ShieldSheet : BottomSheetDialogFragment() {
         val platformId = arguments?.getString(ARG_PLATFORM_ID).orEmpty()
         binding.txtShieldTitle.setText(R.string.shield_simple_title)
         binding.cardPlatformLogo.visibility = View.VISIBLE
-        bindSimpleShieldIcon(platformId)
+        PlatformIcons.bindShieldIcon(binding.imgPlatformLogo, platformId)
 
         renderSections(ShieldFilters.sectionsFor(platformId))
         setupScrollHint()
@@ -99,22 +100,6 @@ class ShieldSheet : BottomSheetDialogFragment() {
                 if (!scrollHintVisible) btn.visibility = View.GONE
             }.start()
         }
-    }
-
-    private fun bindSimpleShieldIcon(platformId: String) {
-        if (platformId == "instagram") {
-            ImageViewCompat.setImageTintList(binding.imgPlatformLogo, null)
-            binding.imgPlatformLogo.setImageResource(R.drawable.ic_shield_gradient)
-            return
-        }
-        binding.imgPlatformLogo.setImageResource(R.drawable.ic_shield)
-        val tintColor = when (platformId) {
-            "youtube" -> "#FF2E3A".toColorInt()
-            "reddit" -> "#FF4500".toColorInt()
-            "twitter" -> "#1D9BF0".toColorInt()
-            else -> ContextCompat.getColor(requireContext(), R.color.text_primary)
-        }
-        ImageViewCompat.setImageTintList(binding.imgPlatformLogo, ColorStateList.valueOf(tintColor))
     }
 
     private fun renderSections(sections: List<ShieldFilterSection>) {

@@ -130,6 +130,7 @@ class PremiumActivity : AppCompatActivity() {
         val canPreview = prefs.canStartActiveRecoveryPreview()
 
         binding.pillPremiumBadge.visibility = if (subscribed) View.VISIBLE else View.GONE
+        binding.txtPreviewNoCard.visibility = if (!subscribed && canPreview) View.VISIBLE else View.GONE
 
         when {
             subscribed -> {

@@ -54,7 +54,7 @@ import com.opensource.desocial.R
 import com.opensource.desocial.data.AppPrefs
 import com.opensource.desocial.data.BlockedChannel
 import com.opensource.desocial.data.ContentBlockerStore
-import com.opensource.desocial.data.FaviconCache
+import com.opensource.desocial.util.PlatformIcons
 import com.opensource.desocial.data.ShieldFilterLoader
 import com.opensource.desocial.data.TrustedClock
 import com.opensource.desocial.data.WebDataCleaner
@@ -299,13 +299,15 @@ class WebAppActivity : AppCompatActivity() {
 
     @Suppress("DEPRECATION")
     private fun applyTaskLabel() {
-        val icon = FaviconCache.getCached(this, platform)
         val description = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ActivityManager.TaskDescription.Builder()
                 .setLabel(platform.name)
                 .build()
         } else {
-            ActivityManager.TaskDescription(platform.name, icon)
+            ActivityManager.TaskDescription(
+                platform.name,
+                PlatformIcons.buildShieldShortcutBitmap(this, platform.id),
+            )
         }
         setTaskDescription(description)
     }

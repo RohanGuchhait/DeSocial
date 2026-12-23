@@ -6,14 +6,13 @@ import android.graphics.Bitmap
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import com.opensource.desocial.data.AppPrefs
-import com.opensource.desocial.data.FaviconCache
 import com.opensource.desocial.model.Platform
 import com.opensource.desocial.ui.web.WebAppActivity
 
 object ShortcutHelper {
 
     private const val SHORTCUT_PREFIX = "platform_"
+    private const val DYNAMIC_PREFIX = "dynamic_platform_"
 
     fun pinnedPlatformIds(context: Context): Set<String> {
         return ShortcutManagerCompat.getShortcuts(
@@ -22,27 +21,6 @@ object ShortcutHelper {
         ).mapNotNull { info ->
             info.id.takeIf { it.startsWith(SHORTCUT_PREFIX) }?.removePrefix(SHORTCUT_PREFIX)
         }.toSet()
-    }
-
-    fun updatePinnedShortcuts(context: Context) {
-        val pinnedIds = pinnedPlatformIds(context)
-        if (pinnedIds.isEmpty()) return
-
-        val prefs = AppPrefs(context)
-        val updated = pinnedIds.mapNotNull { id ->
-            val platform = prefs.findPlatformById(id) ?: return@mapNotNull null
-            val builder = ShortcutInfoCompat.Builder(context, "$SHORTCUT_PREFIX${platform.id}")
-                .setShortLabel(platform.name)
-                .setLongLabel(platform.name)
-                .setIntent(WebAppActivity.createIntent(context, platform.id))
-            FaviconCache.getCached(context, platform)?.let {
-                builder.setIcon(IconCompat.createWithBitmap(it))
-            }
-            builder.build()
-        }
-        if (updated.isNotEmpty()) {
-            ShortcutManagerCompat.updateShortcuts(context, updated)
-        }
     }
 
     fun isPinSupported(context: Context): Boolean {
@@ -55,42 +33,55 @@ object ShortcutHelper {
         if (maxCount == 0) return
 
         val shortcuts = platforms.take(maxCount).map { platform ->
-            buildShortcut(context, platform, FaviconCache.getOrFallback(context, platform))
+            buildShortcut(
+                context = context,
+                shortcutId = "$DYNAMIC_PREFIX${platform.id}",
+                platform = platform,
+                label = platform.name,
+                iconBitmap = PlatformIcons.buildShieldShortcutBitmap(context, platform.id),
+            )
         }
         ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
     }
 
-    fun updatePinnedShortcutIfPresent(context: Context, platform: Platform, iconBitmap: Bitmap) {
-        val shortcutId = "$SHORTCUT_PREFIX${platform.id}"
-        val hasPinned = platform.id in pinnedPlatformIds(context)
-        val hasDynamic = ShortcutManagerCompat.getDynamicShortcuts(context)
-            .any { it.id == shortcutId }
-        if (!hasPinned && !hasDynamic) return
-        ShortcutManagerCompat.updateShortcuts(context, listOf(buildShortcut(context, platform, iconBitmap)))
+    fun updatePinnedShortcut(
+        context: Context,
+        platform: Platform,
+        label: String,
+        iconBitmap: Bitmap,
+    ): Boolean {
+        return ShortcutManagerCompat.updateShortcuts(
+            context,
+            listOf(buildShortcut(context, "$SHORTCUT_PREFIX${platform.id}", platform, label, iconBitmap)),
+        )
     }
 
     fun pinPlatformShortcut(
         context: Context,
         platform: Platform,
+        label: String = platform.name,
+        iconBitmap: Bitmap = PlatformIcons.buildShieldShortcutBitmap(context, platform.id),
         callback: IntentSender? = null,
     ): Boolean {
         if (!isPinSupported(context)) {
             return false
         }
 
-        val iconBitmap = FaviconCache.getOrFallback(context, platform)
-        val shortcut = buildShortcut(context, platform, iconBitmap)
+        val shortcut = buildShortcut(context, "$SHORTCUT_PREFIX${platform.id}", platform, label, iconBitmap)
         return ShortcutManagerCompat.requestPinShortcut(context, shortcut, callback)
     }
 
     private fun buildShortcut(
         context: Context,
+        shortcutId: String,
         platform: Platform,
+        label: String,
         iconBitmap: Bitmap,
     ): ShortcutInfoCompat {
-        return ShortcutInfoCompat.Builder(context, "$SHORTCUT_PREFIX${platform.id}")
-            .setShortLabel(platform.name)
-            .setLongLabel(platform.name)
+        val safeLabel = label.trim().ifEmpty { platform.name }
+        return ShortcutInfoCompat.Builder(context, shortcutId)
+            .setShortLabel(safeLabel)
+            .setLongLabel(safeLabel)
             .setIcon(IconCompat.createWithBitmap(iconBitmap))
             .setIntent(WebAppActivity.createIntent(context, platform.id))
             .build()

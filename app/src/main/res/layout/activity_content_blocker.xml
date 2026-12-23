@@ -74,23 +74,13 @@
             app:tint="@color/text_primary" />
     </LinearLayout>
 
-    <com.google.android.material.card.MaterialCardView
+    <LinearLayout
+        android:id="@+id/tabContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="20dp"
         android:layout_marginTop="6dp"
-        app:cardBackgroundColor="@color/surface_card"
-        app:cardCornerRadius="22dp"
-        app:cardElevation="0dp"
-        app:strokeWidth="0dp">
-
-        <LinearLayout
-            android:id="@+id/tabContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:padding="5dp" />
-    </com.google.android.material.card.MaterialCardView>
+        android:orientation="horizontal" />
 
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"

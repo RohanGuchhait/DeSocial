@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -43,6 +44,7 @@ import com.opensource.desocial.databinding.PageTaskBoardBinding
 import com.opensource.desocial.databinding.SheetActiveRecoveryIntroBinding
 import com.opensource.desocial.model.Platform
 import com.opensource.desocial.model.ShieldFilters
+import com.opensource.desocial.model.SupportedPlatforms
 import com.opensource.desocial.ui.settings.PremiumActivity
 import com.opensource.desocial.ui.settings.SettingsActivity
 import com.opensource.desocial.ui.web.WebAppActivity
@@ -274,7 +276,6 @@ class MainActivity : AppCompatActivity() {
             renderActiveRecoveryButton()
             dialog.dismiss()
         }
-        sheetBinding.btnCancel.setOnClickListener { dialog.dismiss() }
         dialog.show()
     }
 
@@ -374,6 +375,42 @@ class MainActivity : AppCompatActivity() {
 
         binding.dotTimer.setOnClickListener { snapHeaderToPage(0, animate = true) }
         binding.dotTasks.setOnClickListener { snapHeaderToPage(1, animate = true) }
+
+        taskPageBinding.rowGuideShield.setOnClickListener {
+            highlightGuideTarget(R.id.btnFilters)
+        }
+        taskPageBinding.rowGuideOpen.setOnClickListener {
+            highlightGuideTarget(null)
+        }
+        taskPageBinding.rowGuideHome.setOnClickListener {
+            highlightGuideTarget(R.id.btnShortcut)
+        }
+    }
+
+    private fun highlightGuideTarget(targetViewId: Int?) {
+        val firstCard = binding.recyclerPlatforms.findViewHolderForAdapterPosition(0)?.itemView ?: return
+        val target = if (targetViewId != null) {
+            firstCard.findViewById<View>(targetViewId) ?: firstCard
+        } else {
+            firstCard
+        }
+        val peakScale = if (targetViewId != null) 1.12f else 1.04f
+        target.animate().cancel()
+        target.scaleX = 1f
+        target.scaleY = 1f
+        target.animate()
+            .scaleX(peakScale)
+            .scaleY(peakScale)
+            .setDuration(130L)
+            .withEndAction {
+                target.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(220L)
+                    .setInterpolator(OvershootInterpolator(1.4f))
+                    .start()
+            }
+            .start()
     }
 
     private fun snapHeaderToPage(page: Int, animate: Boolean) {
@@ -465,7 +502,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshPlatforms() {
         val enabled = prefs.enabledPlatformIds
-        val visible = prefs.getAllAvailablePlatforms().filter { it.id in enabled }
+        val visible = SupportedPlatforms.all.filter { it.id in enabled }
         val filterCounts = visible.associate { platform ->
             val count = ShieldFilters.sectionsFor(platform.id)
                 .sumOf { section -> section.filters.count { prefs.isFilterEnabled(it.id) } }
@@ -480,7 +517,6 @@ class MainActivity : AppCompatActivity() {
         binding.cardEmptyState.visibility = if (hasItems) View.GONE else View.VISIBLE
         binding.recyclerPlatforms.visibility = if (hasItems) View.VISIBLE else View.GONE
         binding.btnManagePlatforms.visibility = if (hasItems) View.VISIBLE else View.GONE
-        binding.txtTapToOpenHint.visibility = if (hasItems) View.VISIBLE else View.GONE
         refreshQuickGuide()
     }
 
@@ -739,23 +775,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pinShortcut(platform: Platform) {
-        if (platform.id in ShortcutHelper.pinnedPlatformIds(this)) {
-            prefs.clearShortcutPinAttempts(platform.id)
-            completeGuideTask { prefs.guideDoneHome = true }
-            refreshPinnedShortcuts()
-            Toast.makeText(this, R.string.shortcut_already_added, Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        if (!ShortcutHelper.isPinSupported(this) || prefs.getShortcutPinAttempts(platform.id) >= 2) {
+        val alreadyPinned = platform.id in ShortcutHelper.pinnedPlatformIds(this)
+        if (!alreadyPinned && (!ShortcutHelper.isPinSupported(this) || prefs.getShortcutPinAttempts(platform.id) >= 2)) {
             showShortcutBlockedDialog(platform)
             return
         }
 
-        requestPinShortcutNow(platform)
+        if (supportFragmentManager.findFragmentByTag("add_shortcut") != null) return
+        AddShortcutSheet.newInstance(platform.id, alreadyPinned).apply {
+            onConfirm = { target, label, iconBitmap ->
+                if (alreadyPinned) {
+                    ShortcutHelper.updatePinnedShortcut(this@MainActivity, target, label, iconBitmap)
+                    prefs.clearShortcutPinAttempts(target.id)
+                    completeGuideTask { prefs.guideDoneHome = true }
+                    refreshPinnedShortcuts()
+                    Toast.makeText(this@MainActivity, R.string.shortcut_updated, Toast.LENGTH_SHORT).show()
+                } else {
+                    requestPinShortcutNow(target, label, iconBitmap)
+                }
+            }
+        }.show(supportFragmentManager, "add_shortcut")
     }
 
-    private fun requestPinShortcutNow(platform: Platform) {
+    private fun requestPinShortcutNow(platform: Platform, label: String, iconBitmap: Bitmap) {
         val callbackIntent = Intent(ACTION_SHORTCUT_PINNED)
             .setPackage(packageName)
             .putExtra(EXTRA_PINNED_PLATFORM_ID, platform.id)
@@ -765,7 +807,13 @@ class MainActivity : AppCompatActivity() {
             callbackIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         ).intentSender
-        val requested = ShortcutHelper.pinPlatformShortcut(this, platform, callback)
+        val requested = ShortcutHelper.pinPlatformShortcut(
+            context = this,
+            platform = platform,
+            label = label,
+            iconBitmap = iconBitmap,
+            callback = callback,
+        )
         if (requested) {
             prefs.incrementShortcutPinAttempts(platform.id)
             Toast.makeText(this, R.string.shortcut_added, Toast.LENGTH_SHORT).show()
