@@ -54,37 +54,22 @@
                             android:textSize="12sp" />
                     </com.google.android.material.card.MaterialCardView>
 
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/pillGuideProgress"
+                    <TextView
+                        android:id="@+id/txtGuideProgress"
                         android:layout_width="wrap_content"
-                        android:layout_height="24dp"
+                        android:layout_height="wrap_content"
                         android:layout_gravity="end|center_vertical"
-                        app:cardBackgroundColor="@color/surface_tonal"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
-
-                        <TextView
-                            android:id="@+id/txtGuideProgress"
-                            android:layout_width="wrap_content"
-                            android:layout_height="match_parent"
-                            android:fontFamily="sans-serif-medium"
-                            android:gravity="center"
-                            android:includeFontPadding="false"
-                            android:paddingHorizontal="10dp"
-                            android:textColor="@color/text_primary"
-                            android:textSize="12sp" />
-                    </com.google.android.material.card.MaterialCardView>
+                        android:layout_marginEnd="4dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="false"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
                 </FrameLayout>
 
                 <LinearLayout
-                    android:id="@+id/rowGuideShield"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -111,6 +96,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
@@ -118,16 +104,37 @@
                         android:text="@string/guide_shield_title"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/btnGuideShieldShow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="24dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:minWidth="52dp"
+                        app:cardBackgroundColor="@color/surface_tonal"
+                        app:cardCornerRadius="12dp"
+                        app:cardElevation="0dp"
+                        app:strokeWidth="0dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="match_parent"
+                            android:layout_gravity="center"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:paddingHorizontal="10dp"
+                            android:text="@string/guide_show_action"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
 
                 <LinearLayout
-                    android:id="@+id/rowGuideOpen"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -154,6 +161,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
@@ -161,16 +169,37 @@
                         android:text="@string/guide_open_title"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/btnGuideOpenShow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="24dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:minWidth="52dp"
+                        app:cardBackgroundColor="@color/surface_tonal"
+                        app:cardCornerRadius="12dp"
+                        app:cardElevation="0dp"
+                        app:strokeWidth="0dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="match_parent"
+                            android:layout_gravity="center"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:paddingHorizontal="10dp"
+                            android:text="@string/guide_show_action"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
 
                 <LinearLayout
-                    android:id="@+id/rowGuideHome"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -197,6 +226,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:fontFamily="sans-serif-medium"
@@ -204,6 +234,31 @@
                         android:text="@string/guide_home_title"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/btnGuideHomeShow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="24dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:minWidth="52dp"
+                        app:cardBackgroundColor="@color/surface_tonal"
+                        app:cardCornerRadius="12dp"
+                        app:cardElevation="0dp"
+                        app:strokeWidth="0dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="match_parent"
+                            android:layout_gravity="center"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:paddingHorizontal="10dp"
+                            android:text="@string/guide_show_action"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
             </LinearLayout>
 

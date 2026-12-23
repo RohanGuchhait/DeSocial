@@ -11,12 +11,13 @@
     <string name="empty_add_prompt">Add platforms</string>
     <string name="add_more_platforms">Add more</string>
     <string name="empty_add_hint">Tap to choose the platforms you want here</string>
-    <string name="guide_title">One Time Tasks</string>
+    <string name="guide_title">Get Started</string>
     <string name="guide_progress">%1$d/3</string>
     <string name="guide_shield_title">Tap Shield to hide distractions</string>
     <string name="guide_open_title">Tap any site below to open it</string>
     <string name="guide_home_title">Add a shortcut to your Home</string>
     <string name="guide_all_done">You\'re all set</string>
+    <string name="guide_show_action">Show</string>
     <string name="search_platforms">Search platforms</string>
     <string name="clear_search">Clear search</string>
     <string name="action_add">Add</string>

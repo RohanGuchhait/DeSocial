@@ -309,7 +309,7 @@ class MainActivity : AppCompatActivity() {
         guideColorAnimator?.cancel()
         guideColorAnimator = null
         taskPageBinding.cardQuickGuide.animate().cancel()
-        taskPageBinding.pillGuideProgress.animate().cancel()
+        taskPageBinding.txtGuideProgress.animate().cancel()
         taskPageBinding.guideChecklistContent.animate().cancel()
         taskPageBinding.guideDoneOverlay.animate().cancel()
         if (isCelebratingGuide) {
@@ -376,13 +376,13 @@ class MainActivity : AppCompatActivity() {
         binding.dotTimer.setOnClickListener { snapHeaderToPage(0, animate = true) }
         binding.dotTasks.setOnClickListener { snapHeaderToPage(1, animate = true) }
 
-        taskPageBinding.rowGuideShield.setOnClickListener {
+        taskPageBinding.btnGuideShieldShow.setOnClickListener {
             highlightGuideTarget(R.id.btnFilters)
         }
-        taskPageBinding.rowGuideOpen.setOnClickListener {
+        taskPageBinding.btnGuideOpenShow.setOnClickListener {
             highlightGuideTarget(null)
         }
-        taskPageBinding.rowGuideHome.setOnClickListener {
+        taskPageBinding.btnGuideHomeShow.setOnClickListener {
             highlightGuideTarget(R.id.btnShortcut)
         }
     }
@@ -583,17 +583,18 @@ class MainActivity : AppCompatActivity() {
     private fun renderGuideRows(doneShield: Boolean, doneOpen: Boolean, doneHome: Boolean) {
         val completedCount = listOf(doneShield, doneOpen, doneHome).count { it }
         taskPageBinding.txtGuideProgress.text = getString(R.string.guide_progress, completedCount)
-        applyGuideRowState(taskPageBinding.imgGuideShieldIcon, taskPageBinding.txtGuideShieldTitle, R.drawable.ic_shield, doneShield)
-        applyGuideRowState(taskPageBinding.imgGuideOpenIcon, taskPageBinding.txtGuideOpenTitle, R.drawable.ic_open_in_new, doneOpen)
-        applyGuideRowState(taskPageBinding.imgGuideHomeIcon, taskPageBinding.txtGuideHomeTitle, R.drawable.ic_add_to_home, doneHome)
+        applyGuideRowState(taskPageBinding.imgGuideShieldIcon, taskPageBinding.txtGuideShieldTitle, taskPageBinding.btnGuideShieldShow, R.drawable.ic_shield, doneShield)
+        applyGuideRowState(taskPageBinding.imgGuideOpenIcon, taskPageBinding.txtGuideOpenTitle, taskPageBinding.btnGuideOpenShow, R.drawable.ic_open_in_new, doneOpen)
+        applyGuideRowState(taskPageBinding.imgGuideHomeIcon, taskPageBinding.txtGuideHomeTitle, taskPageBinding.btnGuideHomeShow, R.drawable.ic_add_to_home, doneHome)
     }
 
-    private fun applyGuideRowState(icon: ImageView, titleView: View, defaultIconRes: Int, done: Boolean) {
+    private fun applyGuideRowState(icon: ImageView, titleView: View, showPill: View, defaultIconRes: Int, done: Boolean) {
         icon.setImageResource(if (done) R.drawable.ic_check_circle else defaultIconRes)
         icon.imageTintList = ColorStateList.valueOf(
             ContextCompat.getColor(this, if (done) R.color.timer_green else R.color.text_primary)
         )
         titleView.alpha = if (done) 0.55f else 1f
+        showPill.visibility = if (done) View.GONE else View.VISIBLE
     }
 
     private fun playGuideCelebrationIfPending() {
@@ -606,11 +607,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         val greenColor = ContextCompat.getColor(this, R.color.timer_green)
-        taskPageBinding.pillGuideProgress.setCardBackgroundColor(greenColor)
-        taskPageBinding.txtGuideProgress.setTextColor(ContextCompat.getColor(this, R.color.on_accent))
-        taskPageBinding.pillGuideProgress.scaleX = 0.85f
-        taskPageBinding.pillGuideProgress.scaleY = 0.85f
-        taskPageBinding.pillGuideProgress.animate()
+        taskPageBinding.txtGuideProgress.setTextColor(greenColor)
+        taskPageBinding.txtGuideProgress.scaleX = 0.85f
+        taskPageBinding.txtGuideProgress.scaleY = 0.85f
+        taskPageBinding.txtGuideProgress.animate()
             .scaleX(1f)
             .scaleY(1f)
             .setDuration(260L)
@@ -635,10 +635,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun resetGuideCardVisuals() {
         taskPageBinding.cardQuickGuide.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface_card))
-        taskPageBinding.pillGuideProgress.scaleX = 1f
-        taskPageBinding.pillGuideProgress.scaleY = 1f
-        taskPageBinding.pillGuideProgress.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface_tonal))
-        taskPageBinding.txtGuideProgress.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+        taskPageBinding.txtGuideProgress.scaleX = 1f
+        taskPageBinding.txtGuideProgress.scaleY = 1f
+        taskPageBinding.txtGuideProgress.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
         taskPageBinding.guideChecklistContent.alpha = 1f
         taskPageBinding.guideDoneOverlay.visibility = View.GONE
         taskPageBinding.guideDoneOverlay.alpha = 1f
